@@ -200,8 +200,8 @@ class AppModel(context: Context) {
                 logoB = db.logoFile(b)?.absolutePath,
                 logoOnlyA = a?.logoOnly == true && db.logoFile(a) != null,
                 logoOnlyB = b?.logoOnly == true && db.logoFile(b) != null,
-                // Décompte jusqu'à l'heure prévue si le match commence dans moins d'une heure, sinon 5:00.
-                countdownEndsAt = if (start > now && start - now <= 60 * 60_000L) start else now + 5 * 60_000L,
+                // Décompte jusqu'à l'heure prévue du match.
+                countdownEndsAt = if (start > now) start else now,
             ),
         )
         sync()
