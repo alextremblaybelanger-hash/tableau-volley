@@ -219,3 +219,45 @@ fun TimeoutLights(left: Int, total: Int, on: Color, off: Color, size: Dp = 12.dp
         }
     }
 }
+
+/**
+ * Logo et/ou nom d'une équipe.
+ * Logo « avec le nom » : logo seul, plus grand. Pas de logo : le nom seul.
+ */
+@Composable
+fun TeamMark(
+    name: String,
+    logoPath: String?,
+    logoOnly: Boolean,
+    logoHeight: Dp,
+    fontSize: Int,
+    color: Color,
+    modifier: Modifier = Modifier,
+    maxLogoRatio: Float = 3f,
+) {
+    val bmp = ca.tableauvolley.data.LogoCache.get(logoPath)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+        if (bmp != null) {
+            val ratio = (bmp.width.toFloat() / bmp.height.coerceAtLeast(1)).coerceIn(0.3f, maxLogoRatio)
+            val h = if (logoOnly) logoHeight * 1.5f else logoHeight
+            androidx.compose.foundation.Image(
+                bitmap = bmp,
+                contentDescription = name,
+                modifier = Modifier.height(h).width(h * ratio),
+                contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            )
+            if (!logoOnly) Spacer(Modifier.width(logoHeight * 0.25f))
+        }
+        if (bmp == null || !logoOnly) {
+            Text(
+                name,
+                fontSize = fontSize.tsp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 1.tsp,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}

@@ -36,7 +36,7 @@ import ca.tableauvolley.model.Phase
 
 @Composable
 fun HomeScreen(model: AppModel) {
-    val match = model.match
+    val match = model.match?.takeIf { it.tournamentId == null }
     val inProgress = match != null
     var confirmAbandon by remember { mutableStateOf(false) }
 
@@ -47,9 +47,12 @@ fun HomeScreen(model: AppModel) {
         ) {
             HomeCard(
                 title = "Tournoi",
-                subtitle = "Bientôt : préparer les équipes et les matchs à l'avance",
-                enabled = false,
-                onClick = {},
+                subtitle = "Équipes et matchs préparés à l'avance",
+                enabled = true,
+                onClick = { model.screen = Screen.TOURNAMENTS },
+                badge = model.match?.takeIf { it.tournamentId != null && model.hasLiveMatch() }?.let {
+                    "● Match en cours · ${it.current.a} – ${it.current.b}"
+                },
             )
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 HomeCard(
@@ -57,7 +60,7 @@ fun HomeScreen(model: AppModel) {
                     subtitle = "Taper deux noms et commencer",
                     enabled = true,
                     onClick = {
-                        model.screen = if (inProgress) Screen.MATCH else Screen.SIMPLE_SETUP
+                        model.screen = if (inProgress || model.hasLiveMatch()) Screen.MATCH else Screen.SIMPLE_SETUP
                     },
                     badge = match?.let {
                         if (it.phase == Phase.MATCH_OVER) "● Match terminé · ${it.setsWon(ca.tableauvolley.model.Side.A)} – ${it.setsWon(ca.tableauvolley.model.Side.B)}"

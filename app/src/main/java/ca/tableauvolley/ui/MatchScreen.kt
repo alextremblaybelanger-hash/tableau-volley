@@ -51,7 +51,7 @@ import ca.tableauvolley.model.SetState
 import ca.tableauvolley.model.Side
 import ca.tableauvolley.rememberNow
 
-private enum class Ask { NONE, END_SET, SWAP, BACK_TO_WAITING, CAST, TIMEOUT_OPTIONS }
+private enum class Ask { NONE, END_SET, SWAP, BACK_TO_WAITING, CAST, TIMEOUT_OPTIONS, PICK_MATCH, QUICK_MATCH }
 
 @Composable
 fun MatchScreen(model: AppModel) {
@@ -64,17 +64,32 @@ fun MatchScreen(model: AppModel) {
 
     Column(Modifier.fillMaxSize().background(C.bg)) {
         TopBar(
-            back = "Accueil",
-            onBack = { model.screen = Screen.HOME },
+            back = if (s.tournamentId != null) "Tournois" else "Accueil",
+            onBack = { model.backFromMatch() },
             center = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (s.phase == Phase.MATCH_OVER) "MATCH TERMINÉ" else "SET ${s.setIndex + 1}",
-                        fontFamily = Anton,
-                        fontSize = 34.tsp,
-                        letterSpacing = 3.tsp,
-                        color = C.ink,
-                    )
+                    if (s.tournamentId != null && s.phase == Phase.WAITING) {
+                        // Sélecteur du match à venir
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(C.soft)
+                                .clickable { ask = Ask.PICK_MATCH }
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(s.matchLabel, fontFamily = Anton, fontSize = 26.tsp, letterSpacing = 2.tsp, color = C.ink)
+                            Text("  ▾", fontSize = 22.tsp, fontWeight = FontWeight.Black, color = C.ink)
+                        }
+                    } else {
+                        Text(
+                            if (s.phase == Phase.MATCH_OVER) "MATCH TERMINÉ" else "SET ${s.setIndex + 1}",
+                            fontFamily = Anton,
+                            fontSize = 34.tsp,
+                            letterSpacing = 3.tsp,
+                            color = C.ink,
+                        )
+                    }
                     Spacer(Modifier.width(14.dp))
                     CastPill { ask = Ask.CAST }
                 }
@@ -156,6 +171,12 @@ fun MatchScreen(model: AppModel) {
                 Btn("Fermer", { ask = Ask.NONE }, Modifier.fillMaxWidth().height(50.dp), fontSize = 15)
             }
         }
+        Ask.PICK_MATCH -> MatchPicker(
+            model, s,
+            onClose = { ask = Ask.NONE },
+            onQuick = { ask = Ask.QUICK_MATCH },
+        )
+        Ask.QUICK_MATCH -> QuickMatchDialog(model, s.tournamentId, onClose = { ask = Ask.NONE })
         Ask.NONE -> {}
     }
 }
@@ -191,15 +212,10 @@ private fun TeamColumn(
                 .padding(16.dp),
         ) {
             val scoreSize = (maxHeight.value * 0.62f).coerceAtMost(240f)
-            Text(
-                s.name(side),
-                Modifier.align(Alignment.TopCenter).padding(horizontal = 50.dp),
-                fontSize = 24.tsp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.tsp,
-                color = C.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            TeamMark(
+                s.name(side), s.logo(side), s.logoOnly(side),
+                logoHeight = 40.dp, fontSize = 24, color = C.ink,
+                modifier = Modifier.align(Alignment.TopCenter).padding(horizontal = 50.dp),
             )
             if (s.serving == side && playing) {
                 Ball(46.dp, Modifier.align(Alignment.TopEnd))
@@ -345,12 +361,14 @@ private fun CenterColumn(
 
         when (s.phase) {
             Phase.WAITING -> {
+                if (s.hasCountdown) CountdownBox(model, s, now)
                 Btn(
                     "▶  Commencer le match",
                     { model.act { MatchRules.start(it, System.currentTimeMillis()) } },
-                    Modifier.fillMaxWidth().height(120.dp),
+                    Modifier.fillMaxWidth().height(if (s.hasCountdown) 80.dp else 120.dp),
                     bg = C.green, fg = C.white, border = C.green, fontSize = 19,
                     shape = RoundedCornerShape(16.dp),
+                    enabled = s.tournamentId == null || s.matchId != null,
                 )
             }
             else -> {
@@ -362,12 +380,21 @@ private fun CenterColumn(
                     enabled = model.canUndo,
                 )
                 if (s.phase == Phase.MATCH_OVER) {
-                    Btn(
-                        "Nouveau match",
-                        { model.abandonMatch(); model.screen = Screen.SIMPLE_SETUP },
-                        Modifier.fillMaxWidth().height(52.dp),
-                        bg = C.ink, fg = C.white, border = C.ink, fontSize = 16,
-                    )
+                    if (s.tournamentId != null) {
+                        Btn(
+                            "Match suivant ›",
+                            { model.goToNextMatch() },
+                            Modifier.fillMaxWidth().height(52.dp),
+                            bg = C.green, fg = C.white, border = C.green, fontSize = 16,
+                        )
+                    } else {
+                        Btn(
+                            "Nouveau match",
+                            { model.abandonMatch(); model.screen = Screen.SIMPLE_SETUP },
+                            Modifier.fillMaxWidth().height(52.dp),
+                            bg = C.ink, fg = C.white, border = C.ink, fontSize = 16,
+                        )
+                    }
                 } else {
                     Btn(
                         if (s.isLastSet) "⚑  Fin du match" else "⚑  Fin du set",
@@ -618,5 +645,120 @@ private fun CastOption(title: String, subtitle: String, enabled: Boolean, onClic
     ) {
         Text(title, fontSize = 16.tsp, fontWeight = FontWeight.ExtraBold, color = if (enabled) C.ink else C.muted)
         Text(subtitle, fontSize = 13.tsp, fontWeight = FontWeight.SemiBold, color = C.muted2)
+    }
+}
+
+// =====================================================================
+// Mode attente d'un tournoi : décompte, choix du match, match rapide
+// =====================================================================
+
+@Composable
+private fun CountdownBox(model: AppModel, s: MatchState, now: Long) {
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(C.yellowBg)
+            .border(BorderStroke(2.dp, C.yellow), shape)
+            .padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Label("Début dans", color = Color(0xFF9A6700))
+        Text(formatCountdown(s.countdownMs(now)), fontFamily = Anton, fontSize = 40.tsp, color = C.ink)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Btn("−1 min", { model.adjust { MatchRules.shiftCountdown(it, -60_000L, System.currentTimeMillis()) } }, Modifier.weight(1f).height(40.dp), fontSize = 13)
+            Btn(if (s.countdownPausedMs >= 0) "▶" else "❚❚", { model.adjust { MatchRules.toggleCountdownPause(it, System.currentTimeMillis()) } }, Modifier.width(46.dp).height(40.dp), fontSize = 13)
+            Btn("+1 min", { model.adjust { MatchRules.shiftCountdown(it, 60_000L, System.currentTimeMillis()) } }, Modifier.weight(1f).height(40.dp), fontSize = 13)
+        }
+    }
+}
+
+@Composable
+private fun MatchPicker(model: AppModel, s: MatchState, onClose: () -> Unit, onQuick: () -> Unit) {
+    val tid = s.tournamentId ?: return
+    val list = model.upcoming(tid)
+    AppDialog(onDismiss = onClose, width = 640.dp) {
+        DialogTitle("Choisir le match")
+        LazyColumn(Modifier.fillMaxWidth().height(420.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(list) { _, m ->
+                val elsewhere = model.liveElsewhere(m)
+                val selected = m.id == s.matchId
+                val a = model.db.team(m.teamA)
+                val b = model.db.team(m.teamB)
+                val shape = RoundedCornerShape(14.dp)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(if (selected) C.blueBg else if (elsewhere) C.soft else C.white)
+                        .border(BorderStroke(2.dp, if (selected) C.blue else C.line), shape)
+                        .clickable(enabled = !elsewhere) {
+                            onClose()
+                            model.loadWaiting(m)
+                        }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        model.matchLabel(m).removePrefix("MATCH "),
+                        Modifier.width(170.dp),
+                        fontSize = 15.tsp, fontWeight = FontWeight.ExtraBold,
+                        color = if (elsewhere) C.muted else C.ink,
+                    )
+                    TeamMark(a?.name ?: "?", model.db.logoFile(a)?.absolutePath, a?.logoOnly == true, 28.dp, 16, if (elsewhere) C.muted else C.ink, Modifier.weight(1f))
+                    Text("vs", Modifier.padding(horizontal = 8.dp), fontSize = 14.tsp, fontWeight = FontWeight.Bold, color = C.muted)
+                    TeamMark(b?.name ?: "?", model.db.logoFile(b)?.absolutePath, b?.logoOnly == true, 28.dp, 16, if (elsewhere) C.muted else C.ink, Modifier.weight(1f))
+                    if (elsewhere) Text("AUTRE TABLETTE", fontSize = 11.tsp, fontWeight = FontWeight.ExtraBold, color = C.muted)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Btn("+ Match rapide", onQuick, Modifier.weight(1f).height(54.dp), fg = C.blue, border = C.blueBorder, fontSize = 16)
+            Btn("Fermer", onClose, Modifier.weight(1f).height(54.dp), fontSize = 16)
+        }
+    }
+}
+
+/** Choisir 2 équipes du tournoi à la main. */
+@Composable
+private fun QuickMatchDialog(model: AppModel, tournamentId: String?, onClose: () -> Unit) {
+    val t = model.db.tournament(tournamentId) ?: return
+    val teams = t.teamIds.mapNotNull { model.db.team(it) }.filter { !it.deleted }
+    var first by remember { mutableStateOf<String?>(null) }
+    AppDialog(onDismiss = onClose, width = 640.dp) {
+        DialogTitle("Match rapide")
+        DialogText(if (first == null) "Touche la première équipe." else "Touche la deuxième équipe.")
+        LazyColumn(Modifier.fillMaxWidth().height(380.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            itemsIndexed(teams) { _, team ->
+                val on = first == team.id
+                val shape = RoundedCornerShape(14.dp)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(60.dp)
+                        .clip(shape)
+                        .background(if (on) C.blueBg else C.white)
+                        .border(BorderStroke(2.dp, if (on) C.blue else C.line), shape)
+                        .clickable {
+                            val a = first
+                            when {
+                                a == null -> first = team.id
+                                a == team.id -> first = null
+                                else -> {
+                                    onClose()
+                                    model.quickMatch(t.id, a, team.id)
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    TeamMark(team.name, model.db.logoFile(team)?.absolutePath, team.logoOnly, 34.dp, 18, C.ink)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Btn("Annuler", onClose, Modifier.fillMaxWidth().height(52.dp), fontSize = 16)
     }
 }

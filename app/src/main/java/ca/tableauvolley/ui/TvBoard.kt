@@ -85,10 +85,21 @@ fun TvBoard(s: MatchState, dark: Boolean, now: Long, modifier: Modifier = Modifi
                     // Mode attente : tableau assombri à moitié.
                     if (waiting || s.phase == Phase.CHOOSE_SERVER) {
                         Box(Modifier.fillMaxSize().background(c.veil), contentAlignment = Alignment.Center) {
-                            Text(
-                                if (waiting) "EN ATTENTE DU DÉBUT" else "LE MATCH VA COMMENCER",
-                                fontFamily = Anton, fontSize = 110.tsp, letterSpacing = 10.tsp, color = c.gold,
-                            )
+                            if (waiting && s.hasCountdown) {
+                                val left = s.countdownMs(now)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        if (left > 0) "DÉBUT DANS" else "LE MATCH VA COMMENCER",
+                                        fontFamily = Anton, fontSize = 96.tsp, letterSpacing = 10.tsp, color = c.gold,
+                                    )
+                                    if (left > 0) Text(formatCountdown(left), fontFamily = Anton, fontSize = 320.tsp, lineHeight = 330.tsp, color = c.fg)
+                                }
+                            } else {
+                                Text(
+                                    if (waiting) "EN ATTENTE DU DÉBUT" else "LE MATCH VA COMMENCER",
+                                    fontFamily = Anton, fontSize = 110.tsp, letterSpacing = 10.tsp, color = c.gold,
+                                )
+                            }
                         }
                     }
                 }
@@ -97,7 +108,11 @@ fun TvBoard(s: MatchState, dark: Boolean, now: Long, modifier: Modifier = Modifi
             // Temps d'arrêt : voile + contenu qui grossit en entrant et rapetisse en sortant.
             val toSide = s.timeoutSide
             val lastName = remember { mutableStateOf("") }
-            if (toSide != null) lastName.value = s.name(toSide)
+            val lastSide = remember { mutableStateOf(Side.A) }
+            if (toSide != null) {
+                lastName.value = s.name(toSide)
+                lastSide.value = toSide
+            }
             AnimatedVisibility(
                 visible = toSide != null,
                 enter = fadeIn(tween(350)),
@@ -115,7 +130,8 @@ fun TvBoard(s: MatchState, dark: Boolean, now: Long, modifier: Modifier = Modifi
                 val name = lastName.value
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("TEMPS D'ARRÊT", fontFamily = Anton, fontSize = 96.tsp, letterSpacing = 10.tsp, color = c.gold)
-                    Text(name, fontSize = 76.tsp, fontWeight = FontWeight.ExtraBold, letterSpacing = 4.tsp, color = c.fg)
+                    val side = toSide ?: lastSide.value
+                    TeamMark(name, s.logo(side), s.logoOnly(side), logoHeight = 110.dp, fontSize = 76, color = c.fg)
                     Text(
                         formatCountdown(s.timeoutRemainingMs(now)),
                         fontFamily = Anton,
@@ -137,7 +153,9 @@ private fun Board(s: MatchState, c: TvColors, now: Long, hideBall: Boolean) {
             Modifier.align(Alignment.TopCenter).padding(top = 30.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row {
+            if (s.phase == Phase.WAITING && s.matchLabel.isNotEmpty()) {
+                Text(s.matchLabel, fontFamily = Anton, fontSize = 60.tsp, letterSpacing = 6.tsp, color = c.fg)
+            } else Row {
                 Text("SET ", fontFamily = Anton, fontSize = 72.tsp, letterSpacing = 6.tsp, color = c.fg)
                 Text("${s.setIndex + 1}", fontFamily = Anton, fontSize = 72.tsp, color = c.gold)
             }
@@ -174,14 +192,10 @@ private fun Board(s: MatchState, c: TvColors, now: Long, hideBall: Boolean) {
 @Composable
 private fun TeamBlock(s: MatchState, c: TvColors, side: Side, modifier: Modifier) {
     Column(modifier.width(760.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            s.name(side),
-            fontSize = 64.tsp,
-            fontWeight = FontWeight.ExtraBold,
-            letterSpacing = 2.tsp,
-            color = c.fg,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        TeamMark(
+            s.name(side), s.logo(side), s.logoOnly(side),
+            logoHeight = 84.dp, fontSize = 64, color = c.fg,
+            modifier = Modifier.height(126.dp),
         )
         Text(
             "${s.current.score(side)}",
@@ -249,12 +263,9 @@ private fun TvSetChip(number: Int, set: SetState, s: MatchState, c: TvColors, he
                 .padding(horizontal = 34.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                s.name(winner),
-                fontSize = (height * 0.3f).tsp,
-                fontWeight = FontWeight.ExtraBold,
-                color = c.chipText,
-                maxLines = 1,
+            TeamMark(
+                s.name(winner), s.logo(winner), logoOnly = true,
+                logoHeight = (height * 0.45f).dp, fontSize = (height * 0.3f).toInt(), color = c.chipText,
             )
             Spacer(Modifier.width(18.dp))
             Text("$l – $r", fontFamily = Anton, fontSize = scoreSize.tsp, color = c.chipText)
@@ -274,7 +285,7 @@ private fun SetOver(s: MatchState, c: TvColors) {
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Text("FIN DU SET ${i + 1}", fontFamily = Anton, fontSize = 110.tsp, letterSpacing = 14.tsp, color = c.gold)
         Spacer(Modifier.height(10.dp))
-        Text(s.name(winner), fontSize = 84.tsp, fontWeight = FontWeight.ExtraBold, letterSpacing = 4.tsp, color = c.fg)
+        TeamMark(s.name(winner), s.logo(winner), s.logoOnly(winner), logoHeight = 110.dp, fontSize = 84, color = c.fg)
         Text("$l – $r", fontFamily = Anton, fontSize = 380.tsp, lineHeight = 400.tsp, color = c.fg)
     }
 }
@@ -294,12 +305,12 @@ private fun MatchOver(s: MatchState, c: TvColors) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.width(560.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(s.name(s.leftSide()), fontSize = 72.tsp, fontWeight = FontWeight.ExtraBold, color = c.fg, maxLines = 1)
+                TeamMark(s.name(s.leftSide()), s.logo(s.leftSide()), s.logoOnly(s.leftSide()), logoHeight = 110.dp, fontSize = 72, color = c.fg)
                 Text("${s.setsWon(s.leftSide())}", fontFamily = Anton, fontSize = 300.tsp, lineHeight = 300.tsp, color = c.fg)
             }
             Text("–", fontFamily = Anton, fontSize = 200.tsp, color = c.muted)
             Column(Modifier.width(560.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(s.name(s.rightSide()), fontSize = 72.tsp, fontWeight = FontWeight.ExtraBold, color = c.fg, maxLines = 1)
+                TeamMark(s.name(s.rightSide()), s.logo(s.rightSide()), s.logoOnly(s.rightSide()), logoHeight = 110.dp, fontSize = 72, color = c.fg)
                 Text("${s.setsWon(s.rightSide())}", fontFamily = Anton, fontSize = 300.tsp, lineHeight = 300.tsp, color = c.fg)
             }
         }

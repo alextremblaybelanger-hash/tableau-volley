@@ -51,12 +51,7 @@ fun SimpleSetupScreen(model: AppModel) {
     val last = remember { model.lastRules() }
     var nameA by remember { mutableStateOf(lastA) }
     var nameB by remember { mutableStateOf(lastB) }
-    var pts by remember { mutableIntStateOf(last.pointsPerSet) }
-    var ptsLast by remember { mutableIntStateOf(last.pointsLastSet) }
-    var tos by remember { mutableIntStateOf(last.timeoutsPerSet) }
-    var toSec by remember { mutableIntStateOf(last.timeoutSeconds) }
-    var sw8 by remember { mutableStateOf(last.switchAt8) }
-    var maxServe by remember { mutableIntStateOf(last.maxServePoints) }
+    var rules by remember { mutableStateOf(last) }
 
     Column(Modifier.fillMaxSize().background(C.bg).imePadding()) {
         TopBar(
@@ -78,33 +73,7 @@ fun SimpleSetupScreen(model: AppModel) {
                 NameCard(Side.B, "Équipe 2 · droite", nameB, { nameB = it }, Modifier.weight(1f))
             }
             Spacer(Modifier.height(18.dp))
-            RulesPanel {
-                Label("Règles")
-                Spacer(Modifier.width(20.dp))
-                Stepper("Sets 1 et 2", "$pts", { pts = (pts - 1).coerceAtLeast(5) }, { pts = (pts + 1).coerceAtMost(50) })
-                Stepper("Set 3", "$ptsLast", { ptsLast = (ptsLast - 1).coerceAtLeast(5) }, { ptsLast = (ptsLast + 1).coerceAtMost(50) })
-                Stepper("Temps d'arrêt", "$tos", { tos = (tos - 1).coerceAtLeast(0) }, { tos = (tos + 1).coerceAtMost(5) })
-                Stepper("Durée", "$toSec s", { toSec = (toSec - 15).coerceAtLeast(15) }, { toSec = (toSec + 15).coerceAtMost(120) })
-            }
-            Spacer(Modifier.height(12.dp))
-            RulesPanel {
-                Label("Catégorie")
-                Spacer(Modifier.width(20.dp))
-                Text("Changer de côté à 8 au set 3", fontSize = 16.tsp, fontWeight = FontWeight.Bold, color = C.ink)
-                Spacer(Modifier.width(10.dp))
-                Switch(
-                    checked = sw8,
-                    onCheckedChange = { sw8 = it },
-                    colors = SwitchDefaults.colors(checkedTrackColor = C.green),
-                )
-                Spacer(Modifier.width(36.dp))
-                Stepper(
-                    "Max. de points de suite au service",
-                    if (maxServe == 0) "Non" else "$maxServe",
-                    { maxServe = (maxServe - 1).coerceAtLeast(0) },
-                    { maxServe = (maxServe + 1).coerceAtMost(15) },
-                )
-            }
+            RulesEditor(rules) { rules = it }
         }
         Box(Modifier.fillMaxWidth().height(2.dp).background(C.line2))
         Box(
@@ -119,14 +88,7 @@ fun SimpleSetupScreen(model: AppModel) {
                     model.newSimpleMatch(
                         nameA.trim().ifEmpty { "ÉQUIPE 1" }.uppercase(),
                         nameB.trim().ifEmpty { "ÉQUIPE 2" }.uppercase(),
-                        Rules(
-                            pointsPerSet = pts,
-                            pointsLastSet = ptsLast,
-                            timeoutsPerSet = tos,
-                            timeoutSeconds = toSec,
-                            switchAt8 = sw8,
-                            maxServePoints = maxServe,
-                        ),
+                        rules,
                     )
                 },
                 modifier = Modifier.align(Alignment.CenterEnd).height(64.dp).width(320.dp),
@@ -179,8 +141,40 @@ private fun NameCard(side: Side, label: String, value: String, onChange: (String
     }
 }
 
+/** Règles du match : points, temps d'arrêt, règles de catégorie. */
 @Composable
-private fun RulesPanel(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+fun RulesEditor(r: Rules, onChange: (Rules) -> Unit) {
+    RulesPanel {
+        Label("Règles")
+        Spacer(Modifier.width(20.dp))
+        Stepper("Sets 1 et 2", "${r.pointsPerSet}", { onChange(r.copy(pointsPerSet = (r.pointsPerSet - 1).coerceAtLeast(5))) }, { onChange(r.copy(pointsPerSet = (r.pointsPerSet + 1).coerceAtMost(50))) })
+        Stepper("Set 3", "${r.pointsLastSet}", { onChange(r.copy(pointsLastSet = (r.pointsLastSet - 1).coerceAtLeast(5))) }, { onChange(r.copy(pointsLastSet = (r.pointsLastSet + 1).coerceAtMost(50))) })
+        Stepper("Temps d'arrêt", "${r.timeoutsPerSet}", { onChange(r.copy(timeoutsPerSet = (r.timeoutsPerSet - 1).coerceAtLeast(0))) }, { onChange(r.copy(timeoutsPerSet = (r.timeoutsPerSet + 1).coerceAtMost(5))) })
+        Stepper("Durée", "${r.timeoutSeconds} s", { onChange(r.copy(timeoutSeconds = (r.timeoutSeconds - 15).coerceAtLeast(15))) }, { onChange(r.copy(timeoutSeconds = (r.timeoutSeconds + 15).coerceAtMost(120))) })
+    }
+    Spacer(Modifier.height(12.dp))
+    RulesPanel {
+        Label("Catégorie")
+        Spacer(Modifier.width(20.dp))
+        Text("Changer de côté à 8 au set 3", fontSize = 16.tsp, fontWeight = FontWeight.Bold, color = C.ink)
+        Spacer(Modifier.width(10.dp))
+        Switch(
+            checked = r.switchAt8,
+            onCheckedChange = { onChange(r.copy(switchAt8 = it)) },
+            colors = SwitchDefaults.colors(checkedTrackColor = C.green),
+        )
+        Spacer(Modifier.width(36.dp))
+        Stepper(
+            "Max. de points de suite au service",
+            if (r.maxServePoints == 0) "Non" else "${r.maxServePoints}",
+            { onChange(r.copy(maxServePoints = (r.maxServePoints - 1).coerceAtLeast(0))) },
+            { onChange(r.copy(maxServePoints = (r.maxServePoints + 1).coerceAtMost(15))) },
+        )
+    }
+}
+
+@Composable
+fun RulesPanel(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     val shape = RoundedCornerShape(20.dp)
     Row(
         Modifier
@@ -195,7 +189,7 @@ private fun RulesPanel(content: @Composable androidx.compose.foundation.layout.R
 }
 
 @Composable
-private fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 26.dp)) {
         Text(label, fontSize = 16.tsp, fontWeight = FontWeight.Bold, color = C.ink)
         Spacer(Modifier.width(10.dp))
@@ -213,7 +207,7 @@ private fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: (
 }
 
 @Composable
-private fun SmallSquare(text: String, onClick: () -> Unit) {
+fun SmallSquare(text: String, onClick: () -> Unit) {
     Box(
         Modifier
             .size(44.dp)

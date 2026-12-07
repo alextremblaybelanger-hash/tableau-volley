@@ -14,7 +14,9 @@ import androidx.core.view.WindowInsetsControllerCompat
 import ca.tableauvolley.ui.HomeScreen
 import ca.tableauvolley.ui.MatchScreen
 import ca.tableauvolley.ui.SimpleSetupScreen
+import ca.tableauvolley.ui.TournamentsScreen
 import ca.tableauvolley.ui.TvPreviewScreen
+import ca.tableauvolley.ui.WizardScreen
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
@@ -59,8 +61,16 @@ fun App(model: AppModel) {
             SimpleSetupScreen(model)
         }
         Screen.MATCH -> {
-            BackHandler { model.screen = Screen.HOME }
+            BackHandler { model.backFromMatch() }
             MatchScreen(model)
+        }
+        Screen.TOURNAMENTS -> {
+            BackHandler { model.screen = Screen.HOME }
+            TournamentsScreen(model)
+        }
+        Screen.WIZARD -> {
+            BackHandler { model.screen = Screen.TOURNAMENTS }
+            WizardScreen(model)
         }
         Screen.TV_PREVIEW -> {
             BackHandler { model.screen = Screen.MATCH }

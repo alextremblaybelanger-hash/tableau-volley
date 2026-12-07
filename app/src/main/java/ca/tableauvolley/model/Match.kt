@@ -84,7 +84,34 @@ data class MatchState(
     val switch8Asked: Boolean = false,
     /** Il faut proposer le changement de côté à 8 maintenant. */
     val switch8Pending: Boolean = false,
+
+    // ----- Match de tournoi -----
+    val tournamentId: String? = null,
+    val matchId: String? = null,
+    /** « MATCH #3 · 10:30 » */
+    val matchLabel: String = "",
+    /** Chemin du fichier du logo sur la tablette. */
+    val logoA: String? = null,
+    val logoB: String? = null,
+    val logoOnlyA: Boolean = false,
+    val logoOnlyB: Boolean = false,
+
+    // ----- Décompte « DÉBUT DANS » (mode attente) -----
+    /** Fin du décompte ; 0 = pas de décompte. */
+    val countdownEndsAt: Long = 0L,
+    /** Temps restant quand le décompte est sur pause ; -1 = pas sur pause. */
+    val countdownPausedMs: Long = -1L,
 ) : Serializable {
+
+    fun logo(side: Side) = if (side == Side.A) logoA else logoB
+    fun logoOnly(side: Side) = if (side == Side.A) logoOnlyA else logoOnlyB
+    val hasCountdown: Boolean get() = countdownEndsAt != 0L || countdownPausedMs >= 0
+
+    fun countdownMs(now: Long): Long = when {
+        countdownPausedMs >= 0 -> countdownPausedMs
+        countdownEndsAt == 0L -> 0L
+        else -> (countdownEndsAt - now).coerceAtLeast(0L)
+    }
 
     val current: SetState get() = sets[setIndex]
     val isLastSet: Boolean get() = setIndex == rules.setCount - 1
@@ -230,6 +257,17 @@ object MatchRules {
     }
 
     fun swapSides(s: MatchState): MatchState = s.copy(swapped = !s.swapped)
+
+    /** Décompte « DÉBUT DANS » : ajouter ou enlever du temps (en ms). */
+    fun shiftCountdown(s: MatchState, deltaMs: Long, now: Long): MatchState {
+        val left = (s.countdownMs(now) + deltaMs).coerceAtLeast(0L)
+        return if (s.countdownPausedMs >= 0) s.copy(countdownPausedMs = left)
+        else s.copy(countdownEndsAt = now + left, countdownPausedMs = -1L)
+    }
+
+    fun toggleCountdownPause(s: MatchState, now: Long): MatchState =
+        if (s.countdownPausedMs >= 0) s.copy(countdownEndsAt = now + s.countdownPausedMs, countdownPausedMs = -1L)
+        else s.copy(countdownPausedMs = s.countdownMs(now))
 
     /** Réponse à la question du changement de côté à 8 points. */
     fun answerSwitch8(s: MatchState, swap: Boolean): MatchState =
