@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -147,6 +148,7 @@ fun AppDialog(
                 .width(width)
                 .clip(RoundedCornerShape(24.dp))
                 .background(C.white)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
                 .padding(24.dp),
             content = content,
         )

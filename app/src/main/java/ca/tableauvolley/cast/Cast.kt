@@ -31,7 +31,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.atomic.AtomicReference
 
-enum class CastMode { NONE, HDMI, TV }
+enum class CastMode { NONE, HDMI, TV, CHROMECAST }
 
 /** Gris : DIFFUSER · vert : LIVE · rouge : DÉCONNECTÉ */
 enum class CastStatus { OFF, LIVE, LOST }
@@ -58,6 +58,32 @@ class CastManager(private val activity: ComponentActivity, private val model: Ap
         private set
     var searching by mutableStateOf(false)
         private set
+
+    /** Chromecast (Google Cast), si les services Google sont présents. */
+    val chromecast = Chromecast(activity) { st -> if (mode == CastMode.CHROMECAST) status = st }
+
+    fun connectChromecast(routeId: String) {
+        stopHdmi()
+        stopTv()
+        mode = CastMode.CHROMECAST
+        prefs.edit().remove("castMode").apply()
+        chromecast.connect(routeId)
+    }
+
+    /** « Rechercher à nouveau » : relance la recherche des télés et des Chromecast. */
+    fun rescan() {
+        if (discovering) {
+            try {
+                nsd.stopServiceDiscovery(discovery)
+            } catch (_: Exception) {
+            }
+            discovering = false
+        }
+        found.clear()
+        tvs.clear()
+        startDiscovery()
+        chromecast.rescan()
+    }
 
     // =================================================================
     // Câble HDMI
@@ -88,6 +114,7 @@ class CastManager(private val activity: ComponentActivity, private val model: Ap
 
     fun startHdmi() {
         stopTv()
+        if (mode == CastMode.CHROMECAST) chromecast.disconnect()
         mode = CastMode.HDMI
         prefs.edit().putString("castMode", "HDMI").apply()
         showHdmi()
@@ -181,6 +208,7 @@ class CastManager(private val activity: ComponentActivity, private val model: Ap
 
     fun connectTv(name: String) {
         stopHdmi()
+        if (mode == CastMode.CHROMECAST) chromecast.disconnect()
         mode = CastMode.TV
         tvName = name
         prefs.edit().putString("castMode", "TV").putString("tvName", name).apply()
@@ -313,8 +341,9 @@ class CastManager(private val activity: ComponentActivity, private val model: Ap
 
     /** Appelé à chaque changement du match ou de l'affichage. */
     fun push(s: MatchState?, dark: Boolean) {
-        val l = link ?: return
         if (s == null) return
+        if (mode == CastMode.CHROMECAST) chromecast.push(s, dark)
+        val l = link ?: return
         val line = JSONObject()
             .put("type", "state")
             .put("now", System.currentTimeMillis())
@@ -333,6 +362,7 @@ class CastManager(private val activity: ComponentActivity, private val model: Ap
     fun disconnect() {
         stopHdmi()
         stopTv()
+        if (mode == CastMode.CHROMECAST) chromecast.disconnect()
         mode = CastMode.NONE
         status = CastStatus.OFF
         prefs.edit().remove("castMode").apply()
@@ -342,6 +372,7 @@ class CastManager(private val activity: ComponentActivity, private val model: Ap
         displays.registerDisplayListener(displayListener, main)
         hdmiAvailable = hdmiDisplay() != null
         startDiscovery()
+        chromecast.start()
         when (prefs.getString("castMode", null)) {
             "HDMI" -> if (hdmiAvailable) startHdmi()
             "TV" -> prefs.getString("tvName", null)?.let {
@@ -354,6 +385,7 @@ class CastManager(private val activity: ComponentActivity, private val model: Ap
 
     fun stop() {
         displays.unregisterDisplayListener(displayListener)
+        chromecast.stop()
         stopHdmi()
         stopTv()
         if (discovering) {

@@ -1,0 +1,5 @@
+# Page du tableau pour Chromecast : publiée telle quelle, sans compilation.
+[build]
+  base = "cast-receiver"
+  publish = "."
+  command = ""

@@ -655,6 +655,29 @@ private fun CastDialog(model: AppModel, onClose: () -> Unit) {
                     onClose()
                 }
             }
+            if (cast.chromecast.available) {
+                Spacer(Modifier.height(4.dp))
+                Label("Chromecast (demande Internet)")
+                Spacer(Modifier.height(8.dp))
+                if (cast.chromecast.devices.isEmpty()) {
+                    Text("Aucun Chromecast trouvé pour l'instant.", fontSize = 14.tsp, fontWeight = FontWeight.SemiBold, color = C.muted2)
+                    Spacer(Modifier.height(10.dp))
+                }
+                cast.chromecast.devices.forEach { (name, id) ->
+                    val on = cast.mode == CastMode.CHROMECAST && cast.chromecast.connectedName == name
+                    CastOption(
+                        "📡  $name",
+                        if (on) (if (cast.status == CastStatus.LIVE) "Connecté · LIVE" else "Connexion… (le tableau se charge)") else "Toucher pour diffuser",
+                        enabled = true,
+                        selected = on,
+                    ) {
+                        cast.connectChromecast(id)
+                        onClose()
+                    }
+                }
+            }
+            Btn("↻  Rechercher à nouveau", { cast.rescan() }, Modifier.fillMaxWidth().height(46.dp), fontSize = 15)
+            Spacer(Modifier.height(10.dp))
             if (cast.mode != CastMode.NONE) {
                 Btn("Déconnecter la télé", { cast.disconnect() }, Modifier.fillMaxWidth().height(48.dp), fg = C.timeout, border = Color(0xFFF5C2C8), fontSize = 15)
                 Spacer(Modifier.height(10.dp))

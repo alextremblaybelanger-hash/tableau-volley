@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Tableau Volley</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@700;800&display=swap" rel="stylesheet">
+<style>
+  /* Tableau télé pour Chromecast : même dessin que l'app Tableau Télé (1920 × 1080, mis à l'échelle). */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f17; }
+  body { --bg:#0b0f17; --fg:#fff; --muted:#7f8aa0; --gold:#ffd23f; --used:#3a4558; --chip:#fff; --chipText:#0b0f17; --veil:rgba(11,15,23,.55); }
+  body.light { --bg:#fff; --fg:#0b0f17; --muted:#5b6679; --gold:#c99700; --used:#c3cad6; --chip:#0b0f17; --chipText:#fff; --veil:rgba(255,255,255,.62); background:#fff; }
+  #stage { position:absolute; left:50%; top:50%; width:1920px; height:1080px; transform-origin:center; background:var(--bg); color:var(--fg);
+           font-family: Inter, Roboto, Arial, sans-serif; overflow:hidden; }
+  .anton { font-family: Anton, Impact, sans-serif; }
+  .abs { position:absolute; }
+  .hide { display:none !important; }
+
+  #top { left:0; right:0; top:30px; text-align:center; }
+  #setTitle { font-size:72px; letter-spacing:6px; line-height:1.1; }
+  #setTitle b { color:var(--gold); font-weight:normal; }
+  #clock { font-size:40px; letter-spacing:3px; color:var(--muted); }
+
+  .team { top:112px; width:760px; text-align:center; }
+  #teamL { left:40px; } #teamR { left:1120px; }
+  .mark { height:126px; display:flex; align-items:center; justify-content:center; gap:20px; font-weight:800; font-size:64px; letter-spacing:2px; white-space:nowrap; }
+  .mark img { max-width:360px; object-fit:contain; }
+  .score { font-size:560px; line-height:560px; transform:scaleY(1.2); transform-origin:50% 0; }
+
+  #ball { width:140px; height:140px; top:470px; }
+  .meta { top:910px; width:760px; display:flex; justify-content:center; align-items:center; }
+  #metaL { left:40px; } #metaR { left:1120px; }
+  .meta .lbl { font-size:24px; font-weight:800; letter-spacing:4px; color:var(--muted); margin-right:16px; }
+  .meta .sq { width:68px; height:68px; border:4px solid var(--fg); border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:52px; }
+  .meta .lights { display:flex; gap:14px; margin-left:50px; }
+  .meta .lights i { width:24px; height:24px; border-radius:12px; background:var(--fg); box-sizing:border-box; }
+  .meta .lights i.used { background:transparent; border:4px solid var(--used); }
+
+  .chips { display:flex; gap:22px; justify-content:center; left:0; right:0; }
+  #chips { top:905px; }
+  .chip { display:flex; height:88px; }
+  .chip .n { width:70px; background:#ffd23f; color:#0b0f17; clip-path:polygon(22% 0,100% 0,78% 100%,0 100%); display:flex; align-items:center; justify-content:center; font-size:32px; }
+  .chip .c { margin-left:-6px; background:var(--chip); color:var(--chipText); clip-path:polygon(9% 0,100% 0,91% 100%,0 100%); display:flex; align-items:center; gap:18px; padding:0 40px; font-weight:800; font-size:26px; }
+  .chip .c img { height:40px; }
+  .chip .c .s { font-family:Anton, Impact, sans-serif; font-size:48px; font-weight:normal; }
+
+  .veil { left:0; top:0; width:1920px; height:1080px; background:var(--veil); display:flex; flex-direction:column; align-items:center; justify-content:center; transition:opacity .35s; }
+  .gold { color:var(--gold); }
+  #toBox { transition: transform .45s, opacity .35s; }
+  #timeout.off { opacity:0; pointer-events:none; }
+  #timeout.off #toBox { transform:scale(.6); }
+  .big { font-size:360px; line-height:380px; }
+
+  .full { left:0; top:0; width:1920px; height:1080px; background:var(--bg); display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  #idle .mark { color:#fff; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- Tableau -->
+  <div id="board">
+    <div id="top" class="abs">
+      <div id="setTitle" class="anton">SET <b>1</b></div>
+      <div id="clock" class="anton">0:00</div>
+    </div>
+    <div id="teamL" class="abs team"><div class="mark"></div><div class="score anton">0</div></div>
+    <div id="teamR" class="abs team"><div class="mark"></div><div class="score anton">0</div></div>
+    <svg id="ball" class="abs hide" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="9" fill="#fff"/>
+      <path d="M12 12a8 8 0 0 0 8 4"/><path d="M7.5 13.5a12 12 0 0 0 8.5 6.5"/><path d="M12 12a8 8 0 0 0 -7.464 4.928"/>
+      <path d="M12.951 7.353a12 12 0 0 0 -9.88 4.111"/><path d="M12 12a8 8 0 0 0 -.536 -8.928"/><path d="M15.549 15.147a12 12 0 0 0 1.38 -10.502"/>
+    </svg>
+    <div id="metaL" class="abs meta"></div>
+    <div id="metaR" class="abs meta"></div>
+    <div id="chips" class="abs chips"></div>
+    <div id="waiting" class="abs veil hide"></div>
+  </div>
+
+  <!-- Temps d'arrêt -->
+  <div id="timeout" class="abs veil off">
+    <div id="toBox" style="text-align:center">
+      <div class="anton gold" style="font-size:96px;letter-spacing:10px">TEMPS D'ARRÊT</div>
+      <div id="toName" class="mark"></div>
+      <div id="toClock" class="anton big">0:30</div>
+    </div>
+  </div>
+
+  <!-- Fin du set -->
+  <div id="setOver" class="abs full hide"></div>
+  <!-- Fin du match -->
+  <div id="matchOver" class="abs full hide"></div>
+
+  <!-- En attente d'une tablette -->
+  <div id="idle" class="abs full" style="background:#0b0f17">
+    <div class="anton" style="font-size:96px;letter-spacing:8px;color:#fff">TABLEAU VOLLEY</div>
+    <div style="font-size:34px;font-weight:700;color:#8692a8;margin-top:10px">En attente du match…</div>
+  </div>
+</div>
+
+<script>
+const NS = 'urn:x-cast:ca.tableauvolley';
+const SET_END_SHOW_MS = 10000;
+const logos = {};          // clé → image (data URL)
+let st = null;             // dernier tableau reçu
+let shift = 0;             // écart d'horloge tablette → Chromecast
+let lastTimeoutName = '', lastTimeoutLogo = null, lastTimeoutOnly = false;
+
+// ---------- Mise à l'échelle ----------
+function fit() {
+  const k = Math.min(innerWidth / 1920, innerHeight / 1080);
+  document.getElementById('stage').style.transform = `translate(-50%,-50%) scale(${k})`;
+}
+addEventListener('resize', fit); fit();
+
+// ---------- Outils ----------
+const $ = id => document.getElementById(id);
+const now = () => Date.now();
+const t = v => (v ? v + shift : 0);
+function clock(ms) { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function countdown(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+/** Logo et/ou nom (comme dans l'app). */
+function mark(name, key, only, h, fs) {
+  const src = key && logos[key];
+  let html = '';
+  if (src) html += `<img src="${src}" style="height:${only ? h * 1.5 : h}px">`;
+  if (!src || !only) html += `<span style="font-size:${fs}px">${esc(name)}</span>`;
+  return html;
+}
+const S = {
+  left: () => (st.swapped ? 'B' : 'A'),
+  right: () => (st.swapped ? 'A' : 'B'),
+  name: s => (s === 'A' ? st.nameA : st.nameB),
+  logo: s => (s === 'A' ? st.logoA : st.logoB),
+  only: s => (s === 'A' ? st.logoOnlyA : st.logoOnlyB),
+  cur: () => st.sets[Math.min(st.setIndex, st.sets.length - 1)] || { a: 0, b: 0, ta: 0, tb: 0 },
+  score: (set, s) => (s === 'A' ? set.a : set.b),
+  won: s => st.sets.filter(x => x.w === s).length,
+};
+
+function chip(n, set, h) {
+  const l = S.score(set, S.left()), r = S.score(set, S.right());
+  return `<div class="chip" style="height:${h}px"><div class="n anton">${n}</div>` +
+    `<div class="c">${mark(S.name(set.w), S.logo(set.w), true, h * 0.45, h * 0.3)}<span class="s">${l} – ${r}</span></div></div>`;
+}
+
+// ---------- Dessin ----------
+function render() {
+  if (!st) return;
+  $('idle').classList.add('hide');
+  document.body.classList.toggle('light', !st.dark);
+  const n = now();
+  const cur = S.cur();
+  const phase = st.phase;
+
+  // Haut
+  if (phase === 'WAITING' && st.matchLabel) $('setTitle').innerHTML = esc(st.matchLabel);
+  else $('setTitle').innerHTML = 'SET <b>' + (st.setIndex + 1) + '</b>';
+  const started = t(st.startedAt), ended = t(st.endedAt);
+  $('clock').textContent = clock(!st.startedAt ? 0 : (st.endedAt ? ended - started : n - started));
+
+  // Équipes
+  for (const [id, side] of [['teamL', S.left()], ['teamR', S.right()]]) {
+    const el = $(id);
+    el.children[0].innerHTML = mark(S.name(side), S.logo(side), S.only(side), 84, 64);
+    el.children[1].textContent = S.score(cur, side);
+  }
+  // Ballon
+  const ball = $('ball');
+  const showBall = st.serving && phase === 'PLAYING' && !st.timeoutSide;
+  ball.classList.toggle('hide', !showBall);
+  if (showBall) ball.style.left = (st.serving === S.left() ? 740 : 1040) + 'px';
+
+  // Sets gagnés et temps d'arrêt
+  for (const [id, side] of [['metaL', S.left()], ['metaR', S.right()]]) {
+    const left = st.timeouts - (side === 'A' ? cur.ta : cur.tb);
+    let lights = '';
+    for (let i = 0; i < st.timeouts; i++) lights += `<i class="${i < left ? '' : 'used'}"></i>`;
+    $(id).innerHTML = `<span class="lbl">SETS</span><div class="sq anton">${S.won(side)}</div><div class="lights">${lights}</div>`;
+  }
+  // Sets terminés
+  $('chips').innerHTML = st.sets.map((s, i) => (s.w ? chip(i + 1, s, 88) : '')).join('');
+
+  // Mode attente
+  const w = $('waiting');
+  if (phase === 'WAITING' || phase === 'CHOOSE_SERVER') {
+    w.classList.remove('hide');
+    const hasCd = st.countdownEndsAt || st.countdownPausedMs >= 0;
+    if (phase === 'WAITING' && hasCd) {
+      const left = st.countdownPausedMs >= 0 ? st.countdownPausedMs : Math.max(0, t(st.countdownEndsAt) - n);
+      w.innerHTML = `<div class="anton gold" style="font-size:96px;letter-spacing:10px">${left > 0 ? 'DÉBUT DANS' : 'LE MATCH VA COMMENCER'}</div>` +
+        (left > 0 ? `<div class="anton" style="font-size:320px;line-height:330px">${countdown(left)}</div>` : '');
+    } else {
+      w.innerHTML = `<div class="anton gold" style="font-size:110px;letter-spacing:10px">${phase === 'WAITING' ? 'EN ATTENTE DU DÉBUT' : 'LE MATCH VA COMMENCER'}</div>`;
+    }
+  } else w.classList.add('hide');
+
+  // Temps d'arrêt (grossit en entrant, rapetisse en sortant)
+  const to = $('timeout');
+  if (st.timeoutSide) {
+    lastTimeoutName = S.name(st.timeoutSide); lastTimeoutLogo = S.logo(st.timeoutSide); lastTimeoutOnly = S.only(st.timeoutSide);
+    $('toClock').textContent = countdown(t(st.timeoutEndsAt) - n);
+    to.classList.remove('off');
+  } else to.classList.add('off');
+  $('toName').innerHTML = mark(lastTimeoutName, lastTimeoutLogo, lastTimeoutOnly, 110, 76);
+
+  // Fin du set (10 s) et fin du match
+  const so = $('setOver'), mo = $('matchOver');
+  const setEnding = st.lastSetEndAt && n - t(st.lastSetEndAt) < SET_END_SHOW_MS && phase !== 'MATCH_OVER';
+  if (phase === 'MATCH_OVER') {
+    so.classList.add('hide'); mo.classList.remove('hide');
+    const L = S.left(), R = S.right();
+    mo.innerHTML = `<div class="anton gold" style="font-size:110px;letter-spacing:16px">FIN DU MATCH</div>
+      <div style="display:flex;align-items:center;gap:70px;margin-top:20px">
+        <div style="width:560px;text-align:center"><div class="mark">${mark(S.name(L), S.logo(L), S.only(L), 110, 72)}</div><div class="anton" style="font-size:300px;line-height:310px">${S.won(L)}</div></div>
+        <div class="anton" style="font-size:200px;color:var(--muted)">–</div>
+        <div style="width:560px;text-align:center"><div class="mark">${mark(S.name(R), S.logo(R), S.only(R), 110, 72)}</div><div class="anton" style="font-size:300px;line-height:310px">${S.won(R)}</div></div>
+      </div>
+      <div class="chips" style="margin-top:30px">${st.sets.map((s, i) => (s.w ? chip(i + 1, s, 96) : '')).join('')}</div>`;
+  } else if (setEnding) {
+    mo.classList.add('hide'); so.classList.remove('hide');
+    const i = st.setIndex - 1, set = st.sets[i];
+    if (set && set.w) {
+      so.innerHTML = `<div class="anton gold" style="font-size:110px;letter-spacing:14px">FIN DU SET ${i + 1}</div>
+        <div class="mark" style="margin-top:10px">${mark(S.name(set.w), S.logo(set.w), S.only(set.w), 110, 84)}</div>
+        <div class="anton" style="font-size:380px;line-height:400px">${S.score(set, S.left())} – ${S.score(set, S.right())}</div>`;
+    }
+  } else { so.classList.add('hide'); mo.classList.add('hide'); }
+}
+setInterval(render, 250);
+
+// ---------- Messages de la tablette ----------
+function handle(m) {
+  if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { return; } }
+  if (!m) return;
+  if (m.type === 'logo') { logos[m.key] = 'data:image/png;base64,' + m.png; render(); }
+  else if (m.type === 'state') {
+    shift = Date.now() - (m.now || Date.now());
+    const b = m.board; b.dark = m.dark !== false;
+    st = b; render();
+  }
+}
+
+const context = cast.framework.CastReceiverContext.getInstance();
+context.addCustomMessageListener(NS, e => handle(e.data));
+const options = new cast.framework.CastReceiverOptions();
+options.disableIdleTimeout = true;           // le tableau reste affiché tout le tournoi
+options.customNamespaces = { [NS]: cast.framework.system.MessageType.JSON };
+context.start(options);
+</script>
+</body>
+</html>
