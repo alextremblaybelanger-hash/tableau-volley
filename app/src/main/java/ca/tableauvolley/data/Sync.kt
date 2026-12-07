@@ -12,8 +12,8 @@ import java.net.URLEncoder
 
 /** Adresse et clé publique du projet Supabase partagé par toutes les tablettes. */
 object SupabaseConfig {
-    const val URL = ""
-    const val KEY = ""
+    const val URL = "https://dncnvjqllzqkodctgwsn.supabase.co"
+    const val KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRuY252anFsbHpxa29kY3Rnd3NuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2MDY4NzgsImV4cCI6MjExMTE4Mjg3OH0.N-LoG3kUWFPGG_3jBuMHYolTp1b0hImsiT_ymDDwkYo"
     const val BUCKET = "volley-logos"
 
     val enabled get() = URL.isNotBlank() && KEY.isNotBlank()
