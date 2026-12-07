@@ -119,7 +119,10 @@ const $ = id => document.getElementById(id);
 const now = () => Date.now();
 const t = v => (v ? v + shift : 0);
 function clock(ms) { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
-function countdown(ms) { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function countdown(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000)), p = v => String(v).padStart(2, '0');
+  return s >= 3600 ? Math.floor(s / 3600) + ':' + p(Math.floor(s / 60) % 60) + ':' + p(s % 60) : Math.floor(s / 60) + ':' + p(s % 60);
+}
 function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 /** Logo et/ou nom (comme dans l'app). */

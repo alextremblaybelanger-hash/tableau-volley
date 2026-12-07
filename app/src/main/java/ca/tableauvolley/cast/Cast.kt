@@ -60,7 +60,7 @@ class CastManager(private val activity: ComponentActivity, private val model: Ap
         private set
 
     /** Chromecast (Google Cast), si les services Google sont présents. */
-    val chromecast = Chromecast(activity) { st -> if (mode == CastMode.CHROMECAST) status = st }
+    val chromecast = Chromecast(activity, { model.match to model.tvDark }) { st -> if (mode == CastMode.CHROMECAST) status = st }
 
     fun connectChromecast(routeId: String) {
         stopHdmi()

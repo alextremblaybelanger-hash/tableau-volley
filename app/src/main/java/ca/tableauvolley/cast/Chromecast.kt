@@ -39,7 +39,24 @@ class CastOptionsProvider : OptionsProvider {
  * Chromecast : la tablette lance la page du tableau (sur Netlify) sur le Chromecast,
  * puis lui envoie le pointage. Le Chromecast a besoin d'Internet.
  */
-class Chromecast(context: Context, private val onStatus: (CastStatus) -> Unit) {
+class Chromecast(
+    context: Context,
+    /** Le tableau actuel et le mode sombre, pour l'envoyer dès que le Chromecast est prêt. */
+    private val current: () -> Pair<MatchState?, Boolean>,
+    private val onStatus: (CastStatus) -> Unit,
+) {
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Renvoie le tableau toutes les 5 s (filet de sécurité ; les points partent tout de suite). */
+    private val heartbeat = object : Runnable {
+        override fun run() {
+            if (session == null) return
+            val (s, dark) = current()
+            if (s != null) push(s, dark)
+            main.postDelayed(this, 5000)
+        }
+    }
+
     private val router = MediaRouter.getInstance(context)
     private val selector = MediaRouteSelector.Builder()
         .addControlCategory(CastMediaControlIntent.categoryForCast(CAST_APP_ID))
@@ -74,6 +91,7 @@ class Chromecast(context: Context, private val onStatus: (CastStatus) -> Unit) {
         override fun onSessionResumeFailed(s: CastSession, error: Int) = onStatus(CastStatus.LOST)
         override fun onSessionSuspended(s: CastSession, reason: Int) = onStatus(CastStatus.LOST)
         override fun onSessionEnded(s: CastSession, error: Int) {
+            main.removeCallbacks(heartbeat)
             session = null
             connectedName = null
             onStatus(CastStatus.LOST)
@@ -121,6 +139,7 @@ class Chromecast(context: Context, private val onStatus: (CastStatus) -> Unit) {
     }
 
     fun disconnect() {
+        main.removeCallbacks(heartbeat)
         castContext?.sessionManager?.endCurrentSession(true)
         session = null
         connectedName = null
@@ -131,7 +150,8 @@ class Chromecast(context: Context, private val onStatus: (CastStatus) -> Unit) {
         connectedName = s.castDevice?.friendlyName ?: connectedName
         sentLogos.clear()
         onStatus(CastStatus.LIVE)
-        lastState?.let { push(it, lastDark) }
+        main.removeCallbacks(heartbeat)
+        main.post(heartbeat) // envoie tout de suite, puis toutes les 5 s
     }
 
     /** Envoie le tableau (et les logos pas encore envoyés). */

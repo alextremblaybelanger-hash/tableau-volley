@@ -61,5 +61,6 @@ fun formatClock(ms: Long): String {
 /** Décompte arrondi vers le haut (0:30 → 0:01 → 0:00). */
 fun formatCountdown(ms: Long): String {
     val total = ((ms + 999) / 1000).coerceAtLeast(0)
-    return "%d:%02d".format(total / 60, total % 60)
+    return if (total >= 3600) "%d:%02d:%02d".format(total / 3600, (total / 60) % 60, total % 60)
+    else "%d:%02d".format(total / 60, total % 60)
 }
