@@ -1,0 +1,83 @@
+package ca.tableauvolley
+
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import ca.tableauvolley.ui.HomeScreen
+import ca.tableauvolley.ui.MatchScreen
+import ca.tableauvolley.ui.SimpleSetupScreen
+import ca.tableauvolley.ui.TvPreviewScreen
+import kotlinx.coroutines.delay
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // L'écran reste allumé : la tablette ne se met jamais en veille pendant un tournoi.
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        hideSystemBars()
+
+        val model = AppModel(applicationContext)
+        setContent { App(model) }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
+    }
+
+    private fun hideSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+    }
+}
+
+@Composable
+fun App(model: AppModel) {
+    // Horloge commune : termine les temps d'arrêt à 0:00.
+    LaunchedEffect(model) {
+        while (true) {
+            model.tick(System.currentTimeMillis())
+            delay(200)
+        }
+    }
+
+    when (model.screen) {
+        Screen.HOME -> HomeScreen(model)
+        Screen.SIMPLE_SETUP -> {
+            BackHandler { model.screen = Screen.HOME }
+            SimpleSetupScreen(model)
+        }
+        Screen.MATCH -> {
+            BackHandler { model.screen = Screen.HOME }
+            MatchScreen(model)
+        }
+        Screen.TV_PREVIEW -> {
+            BackHandler { model.screen = Screen.MATCH }
+            TvPreviewScreen(model)
+        }
+    }
+}
+
+/** Heure courante qui se met à jour plusieurs fois par seconde (chronos). */
+@Composable
+fun rememberNow(): Long {
+    val state = remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            state.longValue = System.currentTimeMillis()
+            delay(200)
+        }
+    }
+    return state.longValue
+}
