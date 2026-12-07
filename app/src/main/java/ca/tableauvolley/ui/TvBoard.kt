@@ -326,7 +326,7 @@ fun TvPreviewScreen(model: AppModel) {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PreviewButton("‹ Retour au match") { model.screen = Screen.MATCH }
-            PreviewButton(if (model.tvDark) "Mode clair" else "Mode sombre") { model.setTvDark(!model.tvDark) }
+            PreviewButton(if (model.tvDark) "Mode clair" else "Mode sombre") { model.chooseTvDark(!model.tvDark) }
         }
     }
 }

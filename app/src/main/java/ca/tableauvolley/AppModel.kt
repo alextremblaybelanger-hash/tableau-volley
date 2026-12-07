@@ -105,7 +105,7 @@ class AppModel(context: Context) {
         screen = Screen.HOME
     }
 
-    fun setTvDark(dark: Boolean) {
+    fun chooseTvDark(dark: Boolean) {
         tvDark = dark
         prefs.edit().putBoolean("tvDark", dark).apply()
     }

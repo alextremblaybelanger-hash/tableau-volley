@@ -595,9 +595,9 @@ private fun CastDialog(model: AppModel, onClose: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val dark = model.tvDark
-            Btn("Sombre", { model.setTvDark(true) }, Modifier.weight(1f).height(48.dp),
+            Btn("Sombre", { model.chooseTvDark(true) }, Modifier.weight(1f).height(48.dp),
                 bg = if (dark) C.ink else C.white, fg = if (dark) C.white else C.ink, border = if (dark) C.ink else C.line)
-            Btn("Clair", { model.setTvDark(false) }, Modifier.weight(1f).height(48.dp),
+            Btn("Clair", { model.chooseTvDark(false) }, Modifier.weight(1f).height(48.dp),
                 bg = if (!dark) C.ink else C.white, fg = if (!dark) C.white else C.ink, border = if (!dark) C.ink else C.line)
         }
     }
