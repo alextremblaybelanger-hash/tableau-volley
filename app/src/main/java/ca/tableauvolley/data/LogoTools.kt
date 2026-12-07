@@ -129,6 +129,22 @@ object LogoTools {
         return Bitmap.createBitmap(b, minX, minY, maxX - minX + 1, maxY - minY + 1)
     }
 
+    /** Recadrage manuel : garde la zone [l,t,r,b] (de 0 à 1) de l'image. */
+    fun crop(b: Bitmap, l: Float, t: Float, r: Float, bt: Float): Bitmap {
+        val x0 = (l.coerceIn(0f, 1f) * b.width).toInt().coerceIn(0, b.width - 1)
+        val y0 = (t.coerceIn(0f, 1f) * b.height).toInt().coerceIn(0, b.height - 1)
+        val x1 = (r.coerceIn(0f, 1f) * b.width).toInt().coerceIn(x0 + 1, b.width)
+        val y1 = (bt.coerceIn(0f, 1f) * b.height).toInt().coerceIn(y0 + 1, b.height)
+        return Bitmap.createBitmap(b, x0, y0, x1 - x0, y1 - y0).copy(Bitmap.Config.ARGB_8888, true)
+    }
+
+    /** Charge un logo déjà enregistré (pour le réajuster). */
+    fun loadFile(f: File?): Bitmap? = try {
+        f?.takeIf { it.exists() }?.let { BitmapFactory.decodeFile(it.absolutePath)?.copy(Bitmap.Config.ARGB_8888, true) }
+    } catch (_: Exception) {
+        null
+    }
+
     /** Enregistre le logo en PNG dans le dossier des logos ; retourne le nom du fichier. */
     fun save(dir: File, teamId: String, b: Bitmap): String {
         val name = "$teamId-${System.currentTimeMillis()}.png"

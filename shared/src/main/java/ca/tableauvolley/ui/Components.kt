@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -55,7 +57,7 @@ fun TopBar(
             .fillMaxWidth()
             .height(64.dp)
             .background(C.white)
-            .padding(horizontal = 22.dp),
+            .padding(horizontal = 26.dp),
     ) {
         if (back != null) {
             Box(
@@ -271,4 +273,69 @@ fun parallelogram(slant: Float) = androidx.compose.foundation.shape.GenericShape
     lineTo(size.width - slant, size.height)
     lineTo(0f, size.height)
     close()
+}
+
+// ---------- Icônes (traits, comme dans les maquettes) ----------
+
+object Ic {
+    val cast = listOf("M3 8V6a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-6", "M3 12a8 8 0 0 1 8 8", "M3 16a4 4 0 0 1 4 4", "M3.5 19.5h0.01")
+    val undo = listOf("M9 14L4 9l5 -5", "M4 9h11a5 5 0 0 1 0 10h-3")
+    val flag = listOf("M5 21V4", "M5 4h12l-2 4 2 4H5")
+    val swap = listOf("M7 4L3 8l4 4", "M3 8h14", "M17 20l4 -4 -4 -4", "M21 16H7")
+    val timer = listOf("M20 13a8 8 0 1 1 -16 0a8 8 0 1 1 16 0", "M12 9v4l2 2", "M9 2h6")
+    val check = listOf("M5 12.5l4.5 4.5L19 7.5")
+    val play = listOf("M7 5v14l11 -7z")
+    val back = listOf("M21 12H9", "M14 6l-6 6 6 6", "M9 12h0")
+    val refresh = listOf("M20 11a8 8 0 1 0 -2.3 5.6", "M20 4v7h-7")
+}
+
+/** Icône dessinée en traits, sur une grille de 24. */
+@Composable
+fun Ico(paths: List<String>, size: Dp, color: Color, stroke: Float = 2.5f, modifier: Modifier = Modifier, fill: Boolean = false) {
+    val parsed: List<Path> = remember(paths) { paths.map { PathParser().parsePathString(it).toPath() } }
+    Canvas(modifier.size(size)) {
+        val k = this.size.width / 24f
+        scale(k, k, pivot = androidx.compose.ui.geometry.Offset.Zero) {
+            val st = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+            parsed.forEach {
+                if (fill) drawPath(it, color)
+                drawPath(it, color, style = st)
+            }
+        }
+    }
+}
+
+/** Parallélogramme d'un set (tablette) : numéro jaune + logo du gagnant + pointage, sur fond foncé. */
+@Composable
+fun SetChipSmall(number: Int, winnerName: String, winnerLogo: String?, left: Int, right: Int, modifier: Modifier = Modifier) {
+    val slant = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.toPx() }
+    Row(modifier.height(30.dp)) {
+        Box(
+            Modifier.width(38.dp).fillMaxHeight().clip(parallelogram(slant)).background(C.yellow),
+            contentAlignment = Alignment.Center,
+        ) { Text("$number", fontFamily = Anton, fontSize = 18.tsp, color = C.ink) }
+        Row(
+            Modifier
+                .offset(x = (-6).dp)
+                .fillMaxHeight()
+                .clip(parallelogram(slant))
+                .background(C.ink)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val bmp = ca.tableauvolley.data.LogoCache.get(winnerLogo)
+            if (bmp != null) {
+                androidx.compose.foundation.Image(bmp, winnerName, Modifier.size(22.dp), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                Spacer(Modifier.width(8.dp))
+            }
+            Text("$left – $right", fontFamily = Anton, fontSize = 20.tsp, color = C.white)
+        }
+    }
+}
+
+/** Format des heures des maquettes : « 10 h 30 ». */
+fun hFormat(hhmm: String): String {
+    val p = hhmm.split(":")
+    if (p.size < 2) return hhmm
+    return "${p[0].toIntOrNull() ?: p[0]} h ${p[1]}"
 }

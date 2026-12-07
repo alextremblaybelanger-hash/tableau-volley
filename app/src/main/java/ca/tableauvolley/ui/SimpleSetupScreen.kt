@@ -58,14 +58,14 @@ fun SimpleSetupScreen(model: AppModel) {
             back = "Accueil",
             onBack = { model.screen = Screen.HOME },
             center = {
-                Text("MATCH SIMPLE", fontFamily = Anton, fontSize = 30.tsp, letterSpacing = 1.tsp, color = C.ink)
+                Text("MATCH SIMPLE", fontFamily = Anton, fontSize = 32.tsp, letterSpacing = 2.tsp, color = C.ink)
             },
         )
         Column(
             Modifier
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 26.dp, vertical = 20.dp),
+                .padding(horizontal = 40.dp, vertical = 24.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NameCard(Side.A, "Équipe 1 · gauche", nameA, { nameA = it }, Modifier.weight(1f))
@@ -80,7 +80,8 @@ fun SimpleSetupScreen(model: AppModel) {
             Modifier
                 .fillMaxWidth()
                 .background(C.white)
-                .padding(horizontal = 22.dp, vertical = 14.dp),
+                .height(96.dp)
+                .padding(horizontal = 28.dp),
         ) {
             Btn(
                 "▶  Commencer le match",
@@ -91,11 +92,11 @@ fun SimpleSetupScreen(model: AppModel) {
                         rules,
                     )
                 },
-                modifier = Modifier.align(Alignment.CenterEnd).height(64.dp).width(320.dp),
+                modifier = Modifier.align(Alignment.CenterEnd).height(64.dp).width(330.dp),
                 bg = C.green,
                 fg = C.white,
                 border = C.green,
-                fontSize = 21,
+                fontSize = 20,
                 shape = RoundedCornerShape(16.dp),
             )
         }
@@ -109,7 +110,7 @@ private fun NameCard(side: Side, label: String, value: String, onChange: (String
         modifier
             .height(230.dp)
             .clip(shape)
-            .background(if (side == Side.A) Color(0xFFF1F6FF) else Color(0xFFFFF4F5))
+            .background(if (side == Side.A) Color(0xFFF3F7FF) else Color(0xFFFFF5F6))
             .border(BorderStroke(3.dp, C.teamBorder(side)), shape)
             .padding(20.dp),
     ) {
@@ -120,8 +121,8 @@ private fun NameCard(side: Side, label: String, value: String, onChange: (String
                 onValueChange = { if (it.length <= 18) onChange(it.uppercase()) },
                 singleLine = true,
                 textStyle = TextStyle(
-                    fontSize = 54.tsp,
-                    fontWeight = FontWeight.Black,
+                    fontSize = 56.tsp,
+                    fontWeight = FontWeight.ExtraBold,
                     color = C.ink,
                     textAlign = TextAlign.Center,
                 ),
@@ -141,12 +142,11 @@ private fun NameCard(side: Side, label: String, value: String, onChange: (String
     }
 }
 
-/** Règles du match : points, temps d'arrêt, règles de catégorie. */
+/** Règles du match sur une ligne (maquette « Match simple »), règles de catégorie en dessous. */
 @Composable
 fun RulesEditor(r: Rules, onChange: (Rules) -> Unit) {
     RulesPanel {
-        Label("Règles")
-        Spacer(Modifier.width(20.dp))
+        Label("RÈGLES")
         Stepper("Sets 1 et 2", "${r.pointsPerSet}", { onChange(r.copy(pointsPerSet = (r.pointsPerSet - 1).coerceAtLeast(5))) }, { onChange(r.copy(pointsPerSet = (r.pointsPerSet + 1).coerceAtMost(50))) })
         Stepper("Set 3", "${r.pointsLastSet}", { onChange(r.copy(pointsLastSet = (r.pointsLastSet - 1).coerceAtLeast(5))) }, { onChange(r.copy(pointsLastSet = (r.pointsLastSet + 1).coerceAtMost(50))) })
         Stepper("Temps d'arrêt", "${r.timeoutsPerSet}", { onChange(r.copy(timeoutsPerSet = (r.timeoutsPerSet - 1).coerceAtLeast(0))) }, { onChange(r.copy(timeoutsPerSet = (r.timeoutsPerSet + 1).coerceAtMost(5))) })
@@ -154,16 +154,11 @@ fun RulesEditor(r: Rules, onChange: (Rules) -> Unit) {
     }
     Spacer(Modifier.height(12.dp))
     RulesPanel {
-        Label("Catégorie")
-        Spacer(Modifier.width(20.dp))
-        Text("Changer de côté à 8 au set 3", fontSize = 16.tsp, fontWeight = FontWeight.Bold, color = C.ink)
-        Spacer(Modifier.width(10.dp))
-        Switch(
-            checked = r.switchAt8,
-            onCheckedChange = { onChange(r.copy(switchAt8 = it)) },
-            colors = SwitchDefaults.colors(checkedTrackColor = C.green),
-        )
-        Spacer(Modifier.width(36.dp))
+        Label("CATÉGORIE")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Changer de côté à 8 au set 3", fontSize = 15.tsp, fontWeight = FontWeight.Bold, color = Color(0xFF3B4456))
+            Toggle(r.switchAt8) { onChange(r.copy(switchAt8 = it)) }
+        }
         Stepper(
             "Max. de points de suite au service",
             if (r.maxServePoints == 0) "Non" else "${r.maxServePoints}",
@@ -182,40 +177,30 @@ fun RulesPanel(content: @Composable androidx.compose.foundation.layout.RowScope.
             .clip(shape)
             .background(C.white)
             .border(BorderStroke(2.dp, C.line), shape)
-            .padding(horizontal = 18.dp, vertical = 12.dp),
+            .padding(horizontal = 22.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(34.dp),
         content = content,
     )
 }
 
 @Composable
 fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(end = 26.dp)) {
-        Text(label, fontSize = 16.tsp, fontWeight = FontWeight.Bold, color = C.ink)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 15.tsp, fontWeight = FontWeight.Bold, color = Color(0xFF3B4456))
         Spacer(Modifier.width(10.dp))
         SmallSquare("−", onMinus)
-        Text(
-            value,
-            Modifier.width(56.dp),
-            textAlign = TextAlign.Center,
-            fontSize = 18.tsp,
-            fontWeight = FontWeight.ExtraBold,
-            color = C.ink,
-        )
+        Text(value, Modifier.width(48.dp), textAlign = TextAlign.Center, fontSize = 16.tsp, fontWeight = FontWeight.ExtraBold, color = C.ink)
         SmallSquare("+", onPlus)
     }
 }
 
 @Composable
 fun SmallSquare(text: String, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(44.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(C.soft)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, fontSize = 22.tsp, fontWeight = FontWeight.Black, color = C.ink)
+    // Zone tactile de 44 dp, carré visible de 32 dp.
+    Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(C.soft), contentAlignment = Alignment.Center) {
+            Text(text, fontSize = 17.tsp, fontWeight = FontWeight.ExtraBold, color = C.ink)
+        }
     }
 }

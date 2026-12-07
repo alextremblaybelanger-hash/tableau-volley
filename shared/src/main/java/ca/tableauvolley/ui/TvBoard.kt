@@ -34,6 +34,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.State
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,11 +66,32 @@ private class TvColors(dark: Boolean) {
     val veil = if (dark) Color(0xFF0B0F17).copy(alpha = 0.55f) else Color.White.copy(alpha = 0.62f)
 }
 
-private const val SET_END_SHOW_MS = 10_000L
+/** Fin du set : tout s'efface à 10 s, le nouveau tableau apparaît, fini à 11,2 s. */
+private const val SET_END_OUT_S = 10f
+private const val SET_END_TOTAL_MS = 11_200L
+
+/** Courbe des maquettes validées (ease-in-out cubique), bornée entre 0 et 1. */
+private fun ease(x: Float): Float = when {
+    x <= 0f -> 0f
+    x >= 1f -> 1f
+    x < 0.5f -> 4f * x * x * x
+    else -> 1f - ((-2f * x + 2f).let { it * it * it }) / 2f
+}
+
+/** Horloge qui avance à chaque image (60 i/s) seulement pendant une animation. */
+@Composable
+private fun rememberFrameClock(active: Boolean): State<Long> {
+    val st = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(active) {
+        if (active) while (true) withFrameMillis { st.longValue = System.currentTimeMillis() }
+    }
+    return st
+}
 
 /**
  * Le tableau télé, dessiné sur une surface de 1920 × 1080 puis mis à l'échelle de l'écran.
- * Le même dessin servira pour le câble HDMI et pour le Fire TV.
+ * Le même dessin sert pour le câble HDMI, le Fire TV et l'aperçu.
+ * Les transitions ne bougent que des couches (position, échelle, opacité) : elles restent fluides.
  */
 @Composable
 fun TvBoard(s: MatchState, dark: Boolean, now: Long, modifier: Modifier = Modifier) {
@@ -76,37 +103,26 @@ fun TvBoard(s: MatchState, dark: Boolean, now: Long, modifier: Modifier = Modifi
                 .requiredSize(1920.dp, 1080.dp)
                 .graphicsLayer { scaleX = k; scaleY = k },
         ) {
-            val setEnding = s.lastSetEndAt != 0L && now - s.lastSetEndAt < SET_END_SHOW_MS && s.phase != Phase.MATCH_OVER
-
+            val setEnding = s.phase != Phase.MATCH_OVER && s.lastSetEndAt != 0L && now - s.lastSetEndAt < SET_END_TOTAL_MS
             // 0 = tableau, 1 = fin du set, 2 = fin du match
             val view = when {
                 s.phase == Phase.MATCH_OVER -> 2
                 setEnding -> 1
                 else -> 0
             }
-            // Dernier tableau affiché : il reste figé pendant qu'il s'efface (les pointages glissent ensuite).
+            // Dernier tableau affiché avant la fin : il s'efface pendant que les pointages glissent.
             val frozen = remember { mutableStateOf(s) }
             if (view == 0) frozen.value = s
-            val shown = if (view == 0) s else frozen.value
+            val endAt = if (view == 2) s.endedAt.takeIf { it != 0L } ?: s.lastSetEndAt else s.lastSetEndAt
+            // Écart entre l'horloge de la tablette et celle de cet écran.
+            val skew = now - System.currentTimeMillis()
+            val clock = rememberFrameClock(view != 0)
+            val t: () -> Float = { (clock.value + skew - endAt) / 1000f }
 
-            AnimatedVisibility(
-                visible = view == 1,
-                enter = fadeIn(tween(1)),
-                exit = fadeOut(tween(500)),
-            ) { SetOver(s, frozen.value, c) }
-            AnimatedVisibility(
-                visible = view == 2,
-                enter = fadeIn(tween(1)),
-                exit = fadeOut(tween(500)),
-            ) { MatchOver(s, frozen.value, c) }
-            AnimatedVisibility(
-                visible = view == 0,
-                enter = fadeIn(tween(500)) + scaleIn(tween(500), initialScale = 0.97f),
-                exit = fadeOut(tween(500)),
-            ) {
-                Box(Modifier.fillMaxSize()) {
-                    BoardWithWaiting(shown, c, now)
-                }
+            when (view) {
+                0 -> BoardWithWaiting(s, c, now)
+                1 -> SetOverAnim(s, frozen.value, c, now, t)
+                else -> MatchOverAnim(s, frozen.value, c, now, t)
             }
 
             // Temps d'arrêt : voile + contenu qui grossit en entrant et rapetisse en sortant.
@@ -150,7 +166,7 @@ fun TvBoard(s: MatchState, dark: Boolean, now: Long, modifier: Modifier = Modifi
 
 /** Le tableau pendant le match. */
 @Composable
-private fun Board(s: MatchState, c: TvColors, now: Long, hideBall: Boolean) {
+private fun Board(s: MatchState, c: TvColors, now: Long, hideBall: Boolean, hideScores: Boolean = false) {
     Box(Modifier.fillMaxSize()) {
         // Haut : SET n + chrono
         Column(
@@ -168,6 +184,10 @@ private fun Board(s: MatchState, c: TvColors, now: Long, hideBall: Boolean) {
 
         TeamBlock(s, c, s.leftSide(), Modifier.offset(x = 40.dp, y = 112.dp))
         TeamBlock(s, c, s.rightSide(), Modifier.offset(x = 1120.dp, y = 112.dp))
+        if (!hideScores) {
+            ScoreBox("${s.current.score(s.leftSide())}", SCORE_L, c)
+            ScoreBox("${s.current.score(s.rightSide())}", SCORE_R, c)
+        }
 
         // Ballon collé à l'équipe au service
         val server = s.serving
@@ -195,22 +215,34 @@ private fun Board(s: MatchState, c: TvColors, now: Long, hideBall: Boolean) {
 
 @Composable
 private fun TeamBlock(s: MatchState, c: TvColors, side: Side, modifier: Modifier) {
-    Column(modifier.width(760.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        TeamMark(
-            s.name(side), s.logo(side), s.logoOnly(side),
-            logoHeight = 84.dp, fontSize = 64, color = c.fg,
-            modifier = Modifier.height(126.dp),
-        )
+    Box(modifier.width(760.dp).height(126.dp), contentAlignment = Alignment.Center) {
+        TeamMark(s.name(side), s.logo(side), s.logoOnly(side), logoHeight = 84.dp, fontSize = 64, color = c.fg)
+    }
+}
+
+// Centre des pointages sur le tableau.
+private const val SCORE_L = 420f
+private const val SCORE_R = 1500f
+private const val SCORE_TOP = 238f
+
+/** Gros pointage : boîte fixe (le centre sert d'origine aux animations). */
+@Composable
+private fun ScoreBox(text: String, cx: Float, c: TvColors, modifier: Modifier = Modifier) {
+    Box(
+        Modifier.offset(x = (cx - 380f).dp, y = SCORE_TOP.dp).size(760.dp, 672.dp).then(modifier),
+        contentAlignment = Alignment.TopCenter,
+    ) {
         Text(
-            "${s.current.score(side)}",
+            text,
             Modifier.graphicsLayer {
                 scaleY = 1.2f
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                transformOrigin = TransformOrigin(0.5f, 0f)
             },
             fontFamily = Anton,
             fontSize = 560.tsp,
             lineHeight = 560.tsp,
             color = c.fg,
+            maxLines = 1,
         )
     }
 }
@@ -248,7 +280,7 @@ private fun MetaBlock(s: MatchState, c: TvColors, side: Side, modifier: Modifier
 
 /** Parallélogramme : numéro du set en jaune, gagnant, pointage — même angle et même hauteur des deux côtés. */
 @Composable
-private fun TvSetChip(number: Int, set: SetState, s: MatchState, c: TvColors, height: Int, scoreSize: Int = 48, left: Side = s.leftSide()) {
+private fun TvSetChip(number: Int, set: SetState, s: MatchState, c: TvColors, height: Int, scoreSize: Int = 48, left: Side = s.leftSide(), logoK: Float = 0.36f) {
     val winner = set.winner ?: return
     val l = set.score(left)
     val r = set.score(left.other())
@@ -270,160 +302,205 @@ private fun TvSetChip(number: Int, set: SetState, s: MatchState, c: TvColors, he
         ) {
             TeamMark(
                 s.name(winner), s.logo(winner), logoOnly = true,
-                logoHeight = (height * 0.36f).dp, fontSize = (height * 0.3f).toInt(), color = c.chipText,
+                logoHeight = (height * logoK).dp, fontSize = (height * 0.3f).toInt(), color = c.chipText,
             )
-            Spacer(Modifier.width(18.dp))
+            Spacer(Modifier.width(16.dp))
             Text("$l – $r", fontFamily = Anton, fontSize = scoreSize.tsp, color = c.chipText)
         }
     }
 }
 
-/** Le tableau, avec le voile du mode attente par-dessus. */
+/** Le tableau, avec le voile du mode attente par-dessus (pas pendant « Qui sert en premier ? »). */
 @Composable
 private fun BoardWithWaiting(s: MatchState, c: TvColors, now: Long) {
-    val waiting = s.phase == Phase.WAITING
     Board(s, c, now, hideBall = s.timeoutSide != null)
-    // Mode attente : tableau assombri à moitié.
-                    if (waiting || s.phase == Phase.CHOOSE_SERVER) {
-                        Box(Modifier.fillMaxSize().background(c.veil), contentAlignment = Alignment.Center) {
-                            if (waiting && s.hasCountdown) {
-                                val left = s.countdownMs(now)
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        if (left > 0) "DÉBUT DANS" else "LE MATCH VA COMMENCER",
-                                        fontFamily = Anton, fontSize = 96.tsp, letterSpacing = 10.tsp, color = c.gold,
-                                    )
-                                    if (left > 0) Text(formatCountdown(left), fontFamily = Anton, fontSize = 320.tsp, lineHeight = 330.tsp, color = c.fg)
-                                }
-                            } else {
-                                Text(
-                                    if (waiting) "EN ATTENTE DU DÉBUT" else "LE MATCH VA COMMENCER",
-                                    fontFamily = Anton, fontSize = 110.tsp, letterSpacing = 10.tsp, color = c.gold,
-                                )
-                            }
-                        }
-                    }
+    if (s.phase == Phase.WAITING) {
+        Box(Modifier.fillMaxSize().background(c.veil), contentAlignment = Alignment.Center) {
+            if (s.hasCountdown) {
+                val left = s.countdownMs(now)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        if (left > 0) "DÉBUT DANS" else "LE MATCH VA COMMENCER",
+                        fontFamily = Anton, fontSize = 96.tsp, letterSpacing = 10.tsp, color = c.gold,
+                    )
+                    if (left > 0) Text(formatCountdown(left), fontFamily = Anton, fontSize = 320.tsp, lineHeight = 330.tsp, color = c.fg)
+                }
+            } else {
+                Text("EN ATTENTE DU DÉBUT", fontFamily = Anton, fontSize = 110.tsp, letterSpacing = 10.tsp, color = c.gold)
+            }
+        }
+    }
 }
 
-private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
-
-/** Un pointage qui glisse de sa place sur le tableau vers sa place finale. */
+/**
+ * Fin du set (option B validée) : le tableau s'efface, les deux pointages glissent vers le centre
+ * en rapetissant, le tiret apparaît, puis « FIN DU SET n » et le gagnant grossissent en haut.
+ * À 10 s tout s'efface et le nouveau tableau apparaît.
+ */
 @Composable
-private fun GlideScore(
-    text: String, c: TvColors, p: Float,
-    fromX: Float, toX: Float, fromY: Float, toY: Float, fromSize: Float, toSize: Float, fromScaleY: Float,
-    alpha: Float = 1f,
-) {
-    val size = lerp(fromSize, toSize, p)
-    Box(Modifier.offset(x = (lerp(fromX, toX, p) - 350f).dp, y = lerp(fromY, toY, p).dp).width(700.dp)) {
+private fun SetOverAnim(s: MatchState, prev: MatchState, c: TvColors, now: Long, t: () -> Float) {
+    val i = s.setIndex - 1
+    val set = s.sets.getOrNull(i)
+    val winner = set?.winner
+    if (set == null || winner == null) {
+        BoardWithWaiting(s, c, now)
+        return
+    }
+    val left = prev.leftSide()
+    val u = LocalDensity.current.density
+    fun out(tt: Float) = 1f - ease((tt - SET_END_OUT_S) / 0.6f)
+    Box(Modifier.fillMaxSize()) {
+        // Tableau sans les pointages, qui s'efface.
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - ease((t() - 0.6f) / 0.8f) }) {
+            Board(prev, c, now, hideBall = false, hideScores = true)
+        }
+        // Pointages qui glissent.
+        for ((side, cx, dir) in listOf(Triple(left, SCORE_L, 1f), Triple(left.other(), SCORE_R, -1f))) {
+            ScoreBox("${set.score(side)}", cx, c, Modifier.graphicsLayer {
+                val tt = t()
+                val m = ease((tt - 0.8f) / 1.0f)
+                val sc = 1f - 0.45f * m
+                translationX = dir * 300f * m * u
+                translationY = 190f * m * u
+                scaleX = sc
+                scaleY = sc
+                alpha = out(tt)
+            })
+        }
         Text(
-            text,
-            Modifier.fillMaxWidth().graphicsLayer {
-                scaleY = lerp(fromScaleY, 1f, p)
-                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
-                this.alpha = alpha
+            "–",
+            Modifier.fillMaxWidth().offset(y = (560f + SCORE_TOP - 202f).dp).graphicsLayer {
+                val tt = t()
+                alpha = ease((tt - 1.5f) / 0.4f) * out(tt)
             },
             textAlign = TextAlign.Center,
-            fontFamily = Anton, fontSize = size.tsp, lineHeight = size.tsp, color = c.fg,
+            fontFamily = Anton, fontSize = 240.tsp, lineHeight = 240.tsp, color = c.fg,
         )
-    }
-}
-
-/** Animation de 0 à 1 qui démarre après [delayMs]. */
-@Composable
-private fun progress(durationMs: Int, delayMs: Long = 0L, start: Float = 0f): Float {
-    val a = remember { Animatable(start) }
-    LaunchedEffect(Unit) {
-        if (delayMs > 0) kotlinx.coroutines.delay(delayMs)
-        a.animateTo(1f, tween(durationMs, easing = FastOutSlowInEasing))
-    }
-    return a.value
-}
-
-// Place des pointages sur le tableau (centres) et à l'écran de fin.
-private const val FROM_L = 420f
-private const val FROM_R = 1500f
-private const val FROM_Y = 238f
-private const val END_L = 640f
-private const val END_R = 1280f
-
-/** Fin du set : les pointages glissent au centre, puis « FIN DU SET n » et le gagnant apparaissent. */
-@Composable
-private fun SetOver(s: MatchState, prev: MatchState, c: TvColors) {
-    val i = s.setIndex - 1
-    val set = s.sets.getOrNull(i) ?: return
-    val winner = set.winner ?: return
-    val fromBoard = prev.lastSetEndAt != s.lastSetEndAt
-    val left = prev.leftSide()
-    val p = progress(900, start = if (fromBoard) 0f else 1f)
-    val t = progress(600, delayMs = if (fromBoard) 800L else 0L)
-    val t2 = progress(600, delayMs = if (fromBoard) 1100L else 0L)
-    Box(Modifier.fillMaxSize().background(c.bg)) {
-        Text(
-            "FIN DU SET ${i + 1}",
-            Modifier.fillMaxWidth().offset(y = 110.dp).graphicsLayer { alpha = t },
-            textAlign = TextAlign.Center,
-            fontFamily = Anton, fontSize = 110.tsp, letterSpacing = 14.tsp, color = c.gold,
-        )
-        Box(Modifier.fillMaxWidth().offset(y = 250.dp).graphicsLayer { alpha = t2 }, contentAlignment = Alignment.TopCenter) {
-            TeamMark(s.name(winner), s.logo(winner), s.logoOnly(winner), logoHeight = 110.dp, fontSize = 84, color = c.fg)
+        // FIN DU SET n + gagnant
+        Column(
+            Modifier.fillMaxWidth().offset(y = 120.dp).graphicsLayer {
+                val tt = t()
+                val q = ease((tt - 1.7f) / 0.7f)
+                alpha = q * out(tt)
+                scaleX = 0.6f + 0.4f * q
+                scaleY = 0.6f + 0.4f * q
+            },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("FIN DU SET ${i + 1}", fontFamily = Anton, fontSize = 100.tsp, letterSpacing = 14.tsp, color = c.gold)
+            Spacer(Modifier.height(14.dp))
+            WinnerRow(s, winner, c)
         }
-        Text(
-            "–",
-            Modifier.offset(x = 910.dp, y = 420.dp).width(100.dp).graphicsLayer { alpha = t },
-            textAlign = TextAlign.Center,
-            fontFamily = Anton, fontSize = 300.tsp, lineHeight = 300.tsp, color = c.muted,
-        )
-        GlideScore("${set.score(left)}", c, p, FROM_L, END_L, FROM_Y, 380f, 560f, 380f, 1.2f)
-        GlideScore("${set.score(left.other())}", c, p, FROM_R, END_R, FROM_Y, 380f, 560f, 380f, 1.2f)
+        // Nouveau tableau qui apparaît.
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = ease((t() - SET_END_OUT_S - 0.4f) / 0.8f) }.background(c.bg)) {
+            BoardWithWaiting(s, c, now)
+        }
     }
 }
 
-/** Fin du match : même glissement, puis « FIN DU MATCH », les sets gagnés et les 3 sets. Personne n'est couronné. */
+/** Logo de 150 et nom en 96, côte à côte. */
 @Composable
-private fun MatchOver(s: MatchState, prev: MatchState, c: TvColors) {
-    val fromBoard = prev.phase != Phase.MATCH_OVER
-    val left = if (fromBoard) prev.leftSide() else s.leftSide()
-    val right = left.other()
-    val last = prev.sets.getOrNull(prev.setIndex) ?: SetState()
-    val p = progress(900, start = if (fromBoard) 0f else 1f)
-    val t = progress(600, delayMs = if (fromBoard) 800L else 0L)
-    val t2 = progress(600, delayMs = if (fromBoard) 1100L else 0L)
-    val swap = progress(500, delayMs = if (fromBoard) 1400L else 0L) // les points laissent la place aux sets gagnés
-    Box(Modifier.fillMaxSize().background(c.bg)) {
-        Text(
-            "FIN DU MATCH",
-            Modifier.fillMaxWidth().offset(y = 100.dp).graphicsLayer { alpha = t },
-            textAlign = TextAlign.Center,
-            fontFamily = Anton, fontSize = 110.tsp, letterSpacing = 16.tsp, color = c.gold,
-        )
-        for ((side, x) in listOf(left to END_L, right to END_R)) {
-            Box(Modifier.offset(x = (x - 350f).dp, y = 260.dp).width(700.dp).graphicsLayer { alpha = t2 }, contentAlignment = Alignment.TopCenter) {
-                TeamMark(s.name(side), s.logo(side), s.logoOnly(side), logoHeight = 110.dp, fontSize = 72, color = c.fg)
-            }
+private fun WinnerRow(s: MatchState, side: Side, c: TvColors) {
+    val bmp = ca.tableauvolley.data.LogoCache.get(s.logo(side))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+        if (bmp != null) {
+            val ratio = (bmp.width.toFloat() / bmp.height.coerceAtLeast(1)).coerceIn(0.3f, 3f)
+            val h = if (s.logoOnly(side)) 190.dp else 150.dp
+            Image(bmp, s.name(side), Modifier.height(h).width(h * ratio), contentScale = ContentScale.Fit)
+        }
+        if (bmp == null || !s.logoOnly(side)) {
+            Text(s.name(side), fontSize = 96.tsp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.tsp, color = c.fg, maxLines = 1)
+        }
+    }
+}
+
+/** Logo de 200 au-dessus du nom en 70 (fin du match). */
+@Composable
+private fun TeamColumn(s: MatchState, side: Side, c: TvColors) {
+    val bmp = ca.tableauvolley.data.LogoCache.get(s.logo(side))
+    Column(Modifier.width(420.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        if (bmp != null) {
+            val ratio = (bmp.width.toFloat() / bmp.height.coerceAtLeast(1)).coerceIn(0.3f, 2.1f)
+            val h = if (s.logoOnly(side)) 240.dp else 200.dp
+            Image(bmp, s.name(side), Modifier.height(h).width(h * ratio), contentScale = ContentScale.Fit)
+        }
+        if (bmp == null || !s.logoOnly(side)) {
             Text(
-                "${s.setsWon(side)}",
-                Modifier.offset(x = (x - 350f).dp, y = 400.dp).width(700.dp).graphicsLayer { alpha = swap },
-                textAlign = TextAlign.Center,
-                fontFamily = Anton, fontSize = 300.tsp, lineHeight = 300.tsp, color = c.fg,
+                s.name(side), fontSize = 70.tsp, fontWeight = FontWeight.ExtraBold, letterSpacing = 3.tsp, color = c.fg,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+/**
+ * Fin du match (validée) : même départ que la fin du set, puis les pointages filent vers le bas
+ * en disparaissant et le résultat apparaît : FIN DU MATCH, les deux équipes, 2 – 1, les 3 sets.
+ * Personne n'est couronné.
+ */
+@Composable
+private fun MatchOverAnim(s: MatchState, prev: MatchState, c: TvColors, now: Long, t: () -> Float) {
+    val left = s.leftSide()
+    val right = left.other()
+    val last = s.sets.getOrNull(s.setIndex) ?: SetState()
+    val u = LocalDensity.current.density
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - ease((t() - 0.6f) / 0.8f) }) {
+            Board(prev, c, now, hideBall = false, hideScores = true)
+        }
+        for ((side, cx, isLeft) in listOf(Triple(left, SCORE_L, true), Triple(right, SCORE_R, false))) {
+            ScoreBox("${last.score(side)}", cx, c, Modifier.graphicsLayer {
+                val tt = t()
+                val m = ease((tt - 0.8f) / 1.0f)
+                val k = ease((tt - 2.6f) / 0.7f)
+                val sc = (1f - 0.45f * m) * (1f - 0.8f * k)
+                translationX = (if (isLeft) 300f * m + 380f * k else -300f * m - 120f * k) * u
+                translationY = (190f * m + 250f * k) * u
+                scaleX = sc
+                scaleY = sc
+                alpha = 1f - k
+            })
+        }
         Text(
             "–",
-            Modifier.offset(x = 910.dp, y = 420.dp).width(100.dp).graphicsLayer { alpha = t },
+            Modifier.fillMaxWidth().offset(y = (560f + SCORE_TOP - 202f).dp).graphicsLayer {
+                val tt = t()
+                alpha = ease((tt - 1.5f) / 0.4f) * (1f - ease((tt - 2.6f) / 0.7f))
+            },
             textAlign = TextAlign.Center,
-            fontFamily = Anton, fontSize = 200.tsp, color = c.muted,
+            fontFamily = Anton, fontSize = 240.tsp, lineHeight = 240.tsp, color = c.fg,
         )
-        if (fromBoard) {
-            GlideScore("${last.score(left)}", c, p, FROM_L, END_L, FROM_Y, 400f, 560f, 300f, 1.2f, alpha = 1f - swap)
-            GlideScore("${last.score(right)}", c, p, FROM_R, END_R, FROM_Y, 400f, 560f, 300f, 1.2f, alpha = 1f - swap)
-        }
-        Row(
-            Modifier.align(Alignment.TopCenter).offset(y = 820.dp).graphicsLayer { alpha = swap },
-            horizontalArrangement = Arrangement.spacedBy(26.dp),
+        // Résultat
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                val q = ease((t() - 2.7f) / 0.8f)
+                alpha = q
+                scaleX = 0.85f + 0.15f * q
+                scaleY = 0.85f + 0.15f * q
+            },
         ) {
-            s.sets.withIndex().filter { it.value.winner != null }.forEach { (i, set) ->
-                TvSetChip(i + 1, set, s, c, height = 96, scoreSize = 52, left = left)
+            Text(
+                "FIN DU MATCH",
+                Modifier.fillMaxWidth().offset(y = 110.dp),
+                textAlign = TextAlign.Center,
+                fontFamily = Anton, fontSize = 110.tsp, letterSpacing = 16.tsp, color = c.gold,
+            )
+            Row(
+                Modifier.fillMaxWidth().offset(y = 330.dp),
+                horizontalArrangement = Arrangement.spacedBy(70.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TeamColumn(s, left, c)
+                Text("${s.setsWon(left)} – ${s.setsWon(right)}", fontFamily = Anton, fontSize = 300.tsp, lineHeight = 300.tsp, color = c.fg)
+                TeamColumn(s, right, c)
+            }
+            Row(
+                Modifier.align(Alignment.TopCenter).offset(y = 800.dp),
+                horizontalArrangement = Arrangement.spacedBy(26.dp),
+            ) {
+                s.sets.withIndex().filter { it.value.winner != null }.forEach { (i, set) ->
+                    TvSetChip(i + 1, set, s, c, height = 96, scoreSize = 56, left = left, logoK = 0.6f)
+                }
             }
         }
     }

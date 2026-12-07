@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
 fun App(model: AppModel) {
     // Envoie le tableau à la télé à chaque changement.
     LaunchedEffect(model) {
-        snapshotFlow { model.match to model.tvDark }.collect { (m, dark) -> model.cast?.push(m, dark) }
+        snapshotFlow { model.tvBoard() to model.tvDark }.collect { (m, dark) -> model.cast?.push(m, dark) }
     }
     // Synchronisation : toutes les 20 s, et peu après chaque changement local.
     LaunchedEffect(model) {

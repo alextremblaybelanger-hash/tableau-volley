@@ -69,6 +69,12 @@ class AppModel(context: Context) {
     var editingTournamentId by mutableStateOf<String?>(null)
     var editingIsNew by mutableStateOf(false)
 
+    /** « Afficher un test » : la télé montre un tableau d'exemple pendant quelques secondes. */
+    var tvTest by mutableStateOf(false)
+
+    /** Ce que la télé doit afficher (le match, ou le tableau d'essai). */
+    fun tvBoard(): MatchState? = if (tvTest) TEST_BOARD else match
+
     /** Message bref affiché en haut de la liste des tournois. */
     var toast by mutableStateOf<String?>(null)
 
@@ -166,7 +172,7 @@ class AppModel(context: Context) {
         upcoming(tournamentId).firstOrNull { it.id != exclude && it.status == MatchStatus.PLANNED }
 
     fun matchLabel(m: TMatch): String {
-        val t = runCatching { LocalTime.parse(m.time).format(DateTimeFormatter.ofPattern("H:mm")) }.getOrDefault(m.time)
+        val t = ca.tableauvolley.ui.hFormat(m.time).uppercase()
         val t2 = db.tournament(m.tournamentId)
         val multiDay = t2 != null && t2.days().size > 1
         val day = if (multiDay) " · " + dayShort(m.day).uppercase() else ""
@@ -346,6 +352,10 @@ class AppModel(context: Context) {
     }
 
     companion object {
+        private val TEST_BOARD = MatchState(
+            nameA = "ÉQUIPE 1", nameB = "ÉQUIPE 2", phase = Phase.PLAYING, serving = Side.A,
+            sets = listOf(ca.tableauvolley.model.SetState(a = 12, b = 9)), startedAt = System.currentTimeMillis(),
+        )
         private val dayFmt = DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.CANADA_FRENCH)
 
         fun dayShort(day: String): String =

@@ -48,16 +48,24 @@
   .chip .c { background:var(--chip); color:var(--chipText); gap:18px; padding:0 34px; font-weight:800; font-size:26px; }
   .chip .c .s { font-family:Anton, Impact, sans-serif; font-size:48px; font-weight:normal; }
 
-  /* Transitions */
-  #board { transition: opacity .5s, transform .5s; }
-  #board.out { opacity:0; transform:scale(.97); }
-  .scene { left:0; top:0; width:1920px; height:1080px; background:var(--bg); transition: opacity .5s; }
-  .scene.out { opacity:0; }
-  .glide { position:absolute; width:700px; text-align:center; font-family:Anton, Impact, sans-serif; color:var(--fg);
-           transform-origin:50% 0; transition: left .9s ease-in-out, top .9s ease-in-out, font-size .9s ease-in-out, line-height .9s ease-in-out, transform .9s ease-in-out, opacity .5s; }
-  .later { opacity:0; transition: opacity .6s; }
-  .go .later { opacity:1; }
-  .go .later.d1 { transition-delay:.8s; } .go .later.d2 { transition-delay:1.1s; } .go .later.d3 { transition-delay:1.6s; }
+  /* Transitions (copiées des animations validées : seulement position, échelle et opacité) */
+  #board { position:absolute; left:0; top:0; width:1920px; height:1080px; z-index:2; }
+  #board.scene-on { background:var(--bg); }
+  #boardOld { z-index:1; left:0; top:0; width:1920px; height:1080px; }
+  #boardOld .score { visibility:hidden; }
+  #scene { z-index:1; left:0; top:0; width:1920px; height:1080px; }
+  .gn { position:absolute; top:238px; width:760px; height:672px; display:flex; justify-content:center; will-change:transform,opacity; }
+  .gn div { font-family:Anton, Impact, sans-serif; font-size:560px; line-height:560px; transform:scaleY(1.2); transform-origin:50% 0; }
+  .dash { position:absolute; left:0; right:0; top:596px; text-align:center; font-family:Anton, Impact, sans-serif; font-size:240px; line-height:1; opacity:0; }
+  .lay { will-change:transform,opacity; opacity:0; }
+  .rchip { display:flex; transform:skewX(-14deg); }
+  .rchip .pn { background:#ffd23f; color:#0b0f17; width:70px; height:96px; display:flex; align-items:center; justify-content:center; }
+  .rchip .pc { background:var(--chip); color:var(--chipText); height:96px; padding:0 30px; display:flex; align-items:center; }
+  .rchip .pn span, .rchip .pc > span { transform:skewX(14deg); }
+  .rchip .pn span { font-family:Anton, Impact, sans-serif; font-size:40px; }
+  .rchip .pc > span { display:flex; align-items:center; gap:16px; font-family:Anton, Impact, sans-serif; font-size:56px; }
+  #timeout { z-index:3; }
+  #idle { z-index:4; }
 
   .veil { left:0; top:0; width:1920px; height:1080px; background:var(--veil); display:flex; flex-direction:column; align-items:center; justify-content:center; transition:opacity .35s; }
   .gold { color:var(--gold); }
@@ -100,8 +108,9 @@
     </div>
   </div>
 
-  <!-- Fin du set / fin du match (créés au moment de la transition) -->
-  <div id="scene" class="abs scene out hide"></div>
+  <!-- Fin du set / fin du match : ancien tableau figé + scène (créés au moment de la transition) -->
+  <div id="boardOld" class="abs hide"></div>
+  <div id="scene" class="abs hide"></div>
 
   <!-- En attente d'une tablette -->
   <div id="idle" class="abs full" style="background:#0b0f17">
@@ -112,7 +121,8 @@
 
 <script>
 const NS = 'urn:x-cast:ca.tableauvolley';
-const SET_END_SHOW_MS = 10000;
+const SET_END_OUT = 10;          // s : tout s'efface, le nouveau tableau apparaît
+const SET_END_TOTAL_MS = 11200;
 const logos = {};          // clé → image (data URL)
 let st = null;             // dernier tableau reçu
 let shift = 0;             // écart d'horloge tablette → Chromecast
@@ -171,17 +181,17 @@ function render() {
   $('idle').classList.add('hide');
   document.body.classList.toggle('light', !st.dark);
   const n = now();
-  const setEnding = st.lastSetEndAt && n - t(st.lastSetEndAt) < SET_END_SHOW_MS && st.phase !== 'MATCH_OVER';
+  const setEnding = st.lastSetEndAt && n - t(st.lastSetEndAt) < SET_END_TOTAL_MS && st.phase !== 'MATCH_OVER';
   const target = st.phase === 'MATCH_OVER' ? 'match' : (setEnding ? 'set' : 'board');
   if (target !== view) transition(view, target);
-  if (view === 'board') drawBoard(n);
+  if (view !== 'match') drawBoard(n);
   drawTimeout(n);
 }
 
 function drawBoard(n) {
   const cur = S.cur();
   const phase = st.phase;
-  shown = st; shownSides = [S.left(), S.right()];
+  if (view === 'board') { shown = st; shownSides = [S.left(), S.right()]; }
 
   if (phase === 'WAITING' && st.matchLabel) $('setTitle').innerHTML = esc(st.matchLabel);
   else $('setTitle').innerHTML = 'SET <b>' + (st.setIndex + 1) + '</b>';
@@ -210,7 +220,7 @@ function drawBoard(n) {
   if ($('chips').dataset.h !== chips) { $('chips').innerHTML = chips; $('chips').dataset.h = chips; }
 
   const w = $('waiting');
-  if (phase === 'WAITING' || phase === 'CHOOSE_SERVER') {
+  if (phase === 'WAITING') {
     w.classList.remove('hide');
     const hasCd = st.countdownEndsAt || st.countdownPausedMs >= 0;
     let h;
@@ -219,7 +229,7 @@ function drawBoard(n) {
       h = `<div class="anton gold" style="font-size:96px;letter-spacing:10px">${left > 0 ? 'DÉBUT DANS' : 'LE MATCH VA COMMENCER'}</div>` +
         (left > 0 ? `<div class="anton" style="font-size:320px;line-height:330px">${countdown(left)}</div>` : '');
     } else {
-      h = `<div class="anton gold" style="font-size:110px;letter-spacing:10px">${phase === 'WAITING' ? 'EN ATTENTE DU DÉBUT' : 'LE MATCH VA COMMENCER'}</div>`;
+      h = `<div class="anton gold" style="font-size:110px;letter-spacing:10px">EN ATTENTE DU DÉBUT</div>`;
     }
     if (w.innerHTML !== h) w.innerHTML = h;
   } else w.classList.add('hide');
@@ -238,72 +248,91 @@ function drawTimeout(n) {
 }
 
 // ---------- Transitions ----------
-// Les pointages glissent du tableau vers le centre, puis le titre et le reste apparaissent.
-const SCORE_FROM = { L: 420, R: 1500, top: 238 };
+// Même minutage que les vidéos validées. Rien ne change de taille de police ni de place dans la page :
+// seulement transform et opacity, à chaque image (requestAnimationFrame) → fluide.
+const ease = x => x < 0 ? 0 : x > 1 ? 1 : (x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+let endAt = 0, raf = 0;
+
+function bigMark(side, logoH, fs, column) {
+  const src = S.logo(side) && logos[S.logo(side)], only = S.only(side);
+  let h = '';
+  if (src) h += `<img src="${src}" style="height:${only ? logoH * 1.25 : logoH}px;max-width:${column ? 420 : 600}px;object-fit:contain">`;
+  if (!src || !only) h += `<b style="font-size:${fs}px;font-weight:800;letter-spacing:3px;white-space:nowrap">${esc(S.name(side))}</b>`;
+  return h;
+}
+function resultChip(n, set, L, R) {
+  const src = S.logo(set.w) && logos[S.logo(set.w)];
+  const who = src ? `<img src="${src}" style="height:58px;max-width:140px;object-fit:contain">` : `<b style="font-family:Inter;font-weight:800;font-size:30px">${esc(S.name(set.w))}</b>`;
+  return `<div class="rchip"><div class="pn"><span>${n}</span></div><div class="pc"><span>${who}${S.score(set, L)} – ${S.score(set, R)}</span></div></div>`;
+}
 
 function transition(from, to) {
-  const scene = $('scene'), board = $('board');
+  const scene = $('scene'), board = $('board'), old = $('boardOld');
   view = to;
+  cancelAnimationFrame(raf);
   if (to === 'board') {
-    // Retour au tableau (nouveau set ou match suivant) : la scène s'efface, le tableau apparaît.
-    scene.classList.add('out');
-    setTimeout(() => { if (view === 'board') scene.classList.add('hide'); }, 550);
+    scene.classList.add('hide'); old.classList.add('hide');
+    board.classList.remove('scene-on'); board.style.opacity = 1;
     drawBoard(now());
-    board.classList.add('out');
-    requestAnimationFrame(() => requestAnimationFrame(() => board.classList.remove('out')));
     return;
   }
+  // Ancien tableau figé, sans les pointages.
+  if (from === 'board') { old.innerHTML = board.innerHTML; old.style.opacity = 1; old.classList.remove('hide'); }
   const [L, R] = from === 'board' ? shownSides : [S.left(), S.right()];
-  const prev = from === 'board' ? shown : st;
-  let html = '', glideL, glideR, endTop, endFs;
+  let html;
   if (to === 'set') {
     const i = st.setIndex - 1, set = st.sets[i];
-    glideL = S.score(set, L); glideR = S.score(set, R);
-    endTop = 380; endFs = 380;
-    html = `<div class="later d1 anton gold" style="position:absolute;left:0;right:0;top:110px;text-align:center;font-size:110px;letter-spacing:14px">FIN DU SET ${i + 1}</div>
-      <div class="later d2 mark" style="position:absolute;left:0;right:0;top:250px">${mark(S.name(set.w), S.logo(set.w), S.only(set.w), 110, 84)}</div>
-      <div class="later d1 anton" style="position:absolute;left:910px;width:100px;top:${endTop + 40}px;text-align:center;font-size:300px;line-height:300px;color:var(--muted)">–</div>`;
+    endAt = t(st.lastSetEndAt);
+    html = `<div class="gn" id="gL" style="left:40px"><div>${S.score(set, L)}</div></div><div class="gn" id="gR" style="left:1120px"><div>${S.score(set, R)}</div></div>
+      <div class="dash" id="dash">–</div>
+      <div class="lay" id="topB" style="position:absolute;left:0;right:0;top:120px;display:flex;flex-direction:column;align-items:center">
+        <div class="anton gold" style="font-size:100px;letter-spacing:14px">FIN DU SET ${i + 1}</div>
+        <div style="display:flex;align-items:center;gap:40px;margin-top:14px">${bigMark(set.w, 150, 96)}</div></div>`;
+    board.classList.add('scene-on'); board.style.opacity = 0;
   } else {
-    const cur = (prev && prev.sets) ? prev.sets[Math.min(prev.setIndex, prev.sets.length - 1)] : S.cur();
-    glideL = cur ? (L === 'A' ? cur.a : cur.b) : 0; glideR = cur ? (R === 'A' ? cur.a : cur.b) : 0;
-    endTop = 400; endFs = 300;
-    html = `<div class="later d1 anton gold" style="position:absolute;left:0;right:0;top:100px;text-align:center;font-size:110px;letter-spacing:16px">FIN DU MATCH</div>
-      <div class="later d2 mark" style="position:absolute;left:290px;width:700px;top:260px">${mark(S.name(L), S.logo(L), S.only(L), 110, 72)}</div>
-      <div class="later d2 mark" style="position:absolute;left:930px;width:700px;top:260px">${mark(S.name(R), S.logo(R), S.only(R), 110, 72)}</div>
-      <div class="later d1 anton" style="position:absolute;left:910px;width:100px;top:${endTop + 20}px;text-align:center;font-size:200px;color:var(--muted)">–</div>
-      <div class="later d3 anton glide-sets" style="position:absolute;left:290px;width:700px;top:${endTop}px;text-align:center;font-size:${endFs}px;line-height:${endFs}px">${S.won(L)}</div>
-      <div class="later d3 anton glide-sets" style="position:absolute;left:930px;width:700px;top:${endTop}px;text-align:center;font-size:${endFs}px;line-height:${endFs}px">${S.won(R)}</div>
-      <div class="later d3 chips" style="position:absolute;top:820px">${st.sets.map((s, i) => (s.w ? chip(i + 1, s, 96, L, R) : '')).join('')}</div>`;
+    const cur = st.sets[Math.min(st.setIndex, st.sets.length - 1)] || { a: 0, b: 0 };
+    endAt = t(st.endedAt || st.lastSetEndAt);
+    const col = side => `<div style="display:flex;flex-direction:column;align-items:center;gap:18px;width:420px">${bigMark(side, 200, 70, true)}</div>`;
+    html = `<div class="gn" id="gL" style="left:40px"><div>${S.score(cur, L)}</div></div><div class="gn" id="gR" style="left:1120px"><div>${S.score(cur, R)}</div></div>
+      <div class="dash" id="dash">–</div>
+      <div class="lay" id="res" style="position:absolute;inset:0">
+        <div class="anton gold" style="position:absolute;top:110px;left:0;right:0;text-align:center;font-size:110px;letter-spacing:16px">FIN DU MATCH</div>
+        <div style="position:absolute;top:330px;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:70px">
+          ${col(L)}<div class="anton" style="font-size:300px;line-height:1">${S.won(L)} – ${S.won(R)}</div>${col(R)}</div>
+        <div style="position:absolute;top:800px;left:0;right:0;display:flex;justify-content:center;gap:26px">
+          ${st.sets.map((x, i) => (x.w ? resultChip(i + 1, x, L, R) : '')).join('')}</div></div>`;
+    board.classList.remove('scene-on'); board.style.opacity = 0;
   }
-  const fromBoard = from === 'board';
-  html += `<div id="gL" class="glide">${glideL}</div><div id="gR" class="glide">${glideR}</div>`;
   scene.innerHTML = html;
-  scene.classList.remove('go');
   scene.classList.remove('hide');
-  const gL = $('gL'), gR = $('gR');
-  // Départ : là où étaient les pointages sur le tableau.
-  for (const [g, x] of [[gL, fromBoard ? SCORE_FROM.L : 640], [gR, fromBoard ? SCORE_FROM.R : 1280]]) {
-    g.style.left = (x - 350) + 'px';
-    g.style.top = (fromBoard ? SCORE_FROM.top : endTop) + 'px';
-    g.style.fontSize = (fromBoard ? 560 : endFs) + 'px';
-    g.style.lineHeight = (fromBoard ? 560 : endFs) + 'px';
-    g.style.transform = fromBoard ? 'scaleY(1.2)' : 'none';
+  const step = () => { frame(to); if (view === to) raf = requestAnimationFrame(step); };
+  step();
+}
+
+function frame(to) {
+  const tt = (now() - endAt) / 1000;
+  const gL = $('gL'), gR = $('gR'), dash = $('dash');
+  if (!gL) return;
+  $('boardOld').style.opacity = 1 - ease((tt - 0.6) / 0.8);
+  const m = ease((tt - 0.8) / 1.0);
+  if (to === 'set') {
+    const s = 1 - 0.45 * m, out = 1 - ease((tt - SET_END_OUT) / 0.6);
+    gL.style.transform = `translate(${300 * m}px,${190 * m}px) scale(${s})`;
+    gR.style.transform = `translate(${-300 * m}px,${190 * m}px) scale(${s})`;
+    gL.style.opacity = gR.style.opacity = out;
+    dash.style.opacity = ease((tt - 1.5) / 0.4) * out;
+    const q = ease((tt - 1.7) / 0.7), top = $('topB');
+    top.style.opacity = q * out; top.style.transform = `scale(${0.6 + 0.4 * q})`;
+    $('board').style.opacity = ease((tt - SET_END_OUT - 0.4) / 0.8);
+  } else {
+    const k = ease((tt - 2.6) / 0.7), s = (1 - 0.45 * m) * (1 - 0.8 * k);
+    gL.style.transform = `translate(${300 * m + 380 * k}px,${190 * m + 250 * k}px) scale(${s})`;
+    gR.style.transform = `translate(${-300 * m - 120 * k}px,${190 * m + 250 * k}px) scale(${s})`;
+    gL.style.opacity = gR.style.opacity = 1 - k;
+    dash.style.opacity = ease((tt - 1.5) / 0.4) * (1 - k);
+    const q = ease((tt - 2.7) / 0.8), r = $('res');
+    r.style.opacity = q; r.style.transform = `scale(${0.85 + 0.15 * q})`;
   }
-  scene.classList.remove('out');
-  if (fromBoard) board.classList.add('out');
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    scene.classList.add('go');
-    const lx = to === 'set' ? 640 : 640, rx = to === 'set' ? 1280 : 1280;
-    for (const [g, x] of [[gL, lx], [gR, rx]]) {
-      g.style.left = (x - 350) + 'px';
-      g.style.top = endTop + 'px';
-      g.style.fontSize = endFs + 'px';
-      g.style.lineHeight = endFs + 'px';
-      g.style.transform = 'none';
-    }
-    // Fin du match : les points s'effacent, les sets gagnés prennent leur place.
-    if (to === 'match') setTimeout(() => { gL.style.opacity = 0; gR.style.opacity = 0; }, 1300);
-  }));
 }
 setInterval(render, 250);
 

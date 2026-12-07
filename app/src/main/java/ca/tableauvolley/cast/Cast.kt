@@ -60,7 +60,7 @@ class CastManager(private val activity: ComponentActivity, private val model: Ap
         private set
 
     /** Chromecast (Google Cast), si les services Google sont présents. */
-    val chromecast = Chromecast(activity, { model.match to model.tvDark }) { st -> if (mode == CastMode.CHROMECAST) status = st }
+    val chromecast = Chromecast(activity, { model.tvBoard() to model.tvDark }) { st -> if (mode == CastMode.CHROMECAST) status = st }
 
     fun connectChromecast(routeId: String) {
         stopHdmi()
@@ -133,7 +133,7 @@ class CastManager(private val activity: ComponentActivity, private val model: Ap
             setViewTreeLifecycleOwner(activity)
             setViewTreeSavedStateRegistryOwner(activity)
             setContent {
-                val s = model.match
+                val s = model.tvBoard()
                 val now = rememberNow()
                 if (s != null) TvBoard(s, model.tvDark, now)
             }
@@ -353,7 +353,7 @@ class CastManager(private val activity: ComponentActivity, private val model: Ap
         l.offer(line)
     }
 
-    private fun pushNow() = main.post { push(model.match, model.tvDark) }
+    private fun pushNow() = main.post { push(model.tvBoard(), model.tvDark) }
 
     // =================================================================
     // Commun
