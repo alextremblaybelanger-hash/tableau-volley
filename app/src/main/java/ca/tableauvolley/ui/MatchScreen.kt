@@ -486,16 +486,17 @@ private fun SetChip(number: Int, set: SetState, s: MatchState, modifier: Modifie
     val winner = set.winner ?: return
     val l = set.score(s.leftSide())
     val r = set.score(s.rightSide())
+    val slant = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.toPx() }
     Row(modifier.height(30.dp)) {
         Box(
-            Modifier.width(34.dp).fillMaxHeight().clip(parallelogram(16f)).background(C.yellow),
+            Modifier.width(32.dp).fillMaxHeight().clip(parallelogram(slant)).background(C.yellow),
             contentAlignment = Alignment.Center,
         ) { Text("$number", fontFamily = Anton, fontSize = 17.tsp, color = C.ink) }
         Row(
             Modifier
-                .offset(x = (-4).dp)
+                .offset(x = (-6).dp)
                 .fillMaxHeight()
-                .clip(parallelogram(16f))
+                .clip(parallelogram(slant))
                 .background(C.ink)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -40,11 +40,24 @@
 
   .chips { display:flex; gap:22px; justify-content:center; left:0; right:0; }
   #chips { top:905px; }
-  .chip { display:flex; height:88px; }
-  .chip .n { width:70px; background:#ffd23f; color:#0b0f17; clip-path:polygon(22% 0,100% 0,78% 100%,0 100%); display:flex; align-items:center; justify-content:center; font-size:32px; }
-  .chip .c { margin-left:-6px; background:var(--chip); color:var(--chipText); clip-path:polygon(9% 0,100% 0,91% 100%,0 100%); display:flex; align-items:center; gap:18px; padding:0 40px; font-weight:800; font-size:26px; }
-  .chip .c img { height:40px; }
+  /* Parallélogramme d'un set : une seule pièce inclinée (jaune + blanc), même angle, même hauteur. */
+  .chip { display:flex; align-items:stretch; transform:skewX(-18deg); }
+  .chip > div { display:flex; align-items:center; justify-content:center; }
+  .chip > div > * { transform:skewX(18deg); }
+  .chip .n { background:#ffd23f; color:#0b0f17; padding:0 22px; font-size:34px; }
+  .chip .c { background:var(--chip); color:var(--chipText); gap:18px; padding:0 34px; font-weight:800; font-size:26px; }
   .chip .c .s { font-family:Anton, Impact, sans-serif; font-size:48px; font-weight:normal; }
+
+  /* Transitions */
+  #board { transition: opacity .5s, transform .5s; }
+  #board.out { opacity:0; transform:scale(.97); }
+  .scene { left:0; top:0; width:1920px; height:1080px; background:var(--bg); transition: opacity .5s; }
+  .scene.out { opacity:0; }
+  .glide { position:absolute; width:700px; text-align:center; font-family:Anton, Impact, sans-serif; color:var(--fg);
+           transform-origin:50% 0; transition: left .9s ease-in-out, top .9s ease-in-out, font-size .9s ease-in-out, line-height .9s ease-in-out, transform .9s ease-in-out, opacity .5s; }
+  .later { opacity:0; transition: opacity .6s; }
+  .go .later { opacity:1; }
+  .go .later.d1 { transition-delay:.8s; } .go .later.d2 { transition-delay:1.1s; } .go .later.d3 { transition-delay:1.6s; }
 
   .veil { left:0; top:0; width:1920px; height:1080px; background:var(--veil); display:flex; flex-direction:column; align-items:center; justify-content:center; transition:opacity .35s; }
   .gold { color:var(--gold); }
@@ -87,10 +100,8 @@
     </div>
   </div>
 
-  <!-- Fin du set -->
-  <div id="setOver" class="abs full hide"></div>
-  <!-- Fin du match -->
-  <div id="matchOver" class="abs full hide"></div>
+  <!-- Fin du set / fin du match (créés au moment de la transition) -->
+  <div id="scene" class="abs scene out hide"></div>
 
   <!-- En attente d'une tablette -->
   <div id="idle" class="abs full" style="background:#0b0f17">
@@ -144,94 +155,155 @@ const S = {
   won: s => st.sets.filter(x => x.w === s).length,
 };
 
-function chip(n, set, h) {
-  const l = S.score(set, S.left()), r = S.score(set, S.right());
-  return `<div class="chip" style="height:${h}px"><div class="n anton">${n}</div>` +
-    `<div class="c">${mark(S.name(set.w), S.logo(set.w), true, h * 0.45, h * 0.3)}<span class="s">${l} – ${r}</span></div></div>`;
+function chip(n, set, h, left, right) {
+  const l = S.score(set, left || S.left()), r = S.score(set, right || S.right());
+  return `<div class="chip" style="height:${h}px"><div class="n"><span class="anton">${n}</span></div>` +
+    `<div class="c"><span style="display:flex;align-items:center;gap:18px">${mark(S.name(set.w), S.logo(set.w), true, h * 0.36, h * 0.3)}<span class="s">${l} – ${r}</span></span></div></div>`;
 }
 
 // ---------- Dessin ----------
+let view = 'board';          // board | set | match
+let shown = null;            // dernier tableau affiché (pour les transitions)
+let shownSides = ['A', 'B'];
+
 function render() {
   if (!st) return;
   $('idle').classList.add('hide');
   document.body.classList.toggle('light', !st.dark);
   const n = now();
+  const setEnding = st.lastSetEndAt && n - t(st.lastSetEndAt) < SET_END_SHOW_MS && st.phase !== 'MATCH_OVER';
+  const target = st.phase === 'MATCH_OVER' ? 'match' : (setEnding ? 'set' : 'board');
+  if (target !== view) transition(view, target);
+  if (view === 'board') drawBoard(n);
+  drawTimeout(n);
+}
+
+function drawBoard(n) {
   const cur = S.cur();
   const phase = st.phase;
+  shown = st; shownSides = [S.left(), S.right()];
 
-  // Haut
   if (phase === 'WAITING' && st.matchLabel) $('setTitle').innerHTML = esc(st.matchLabel);
   else $('setTitle').innerHTML = 'SET <b>' + (st.setIndex + 1) + '</b>';
   const started = t(st.startedAt), ended = t(st.endedAt);
   $('clock').textContent = clock(!st.startedAt ? 0 : (st.endedAt ? ended - started : n - started));
 
-  // Équipes
   for (const [id, side] of [['teamL', S.left()], ['teamR', S.right()]]) {
     const el = $(id);
-    el.children[0].innerHTML = mark(S.name(side), S.logo(side), S.only(side), 84, 64);
+    const m = mark(S.name(side), S.logo(side), S.only(side), 84, 64);
+    if (el.children[0].innerHTML !== m) el.children[0].innerHTML = m;
     el.children[1].textContent = S.score(cur, side);
   }
-  // Ballon
   const ball = $('ball');
   const showBall = st.serving && phase === 'PLAYING' && !st.timeoutSide;
   ball.classList.toggle('hide', !showBall);
   if (showBall) ball.style.left = (st.serving === S.left() ? 740 : 1040) + 'px';
 
-  // Sets gagnés et temps d'arrêt
   for (const [id, side] of [['metaL', S.left()], ['metaR', S.right()]]) {
     const left = st.timeouts - (side === 'A' ? cur.ta : cur.tb);
     let lights = '';
     for (let i = 0; i < st.timeouts; i++) lights += `<i class="${i < left ? '' : 'used'}"></i>`;
-    $(id).innerHTML = `<span class="lbl">SETS</span><div class="sq anton">${S.won(side)}</div><div class="lights">${lights}</div>`;
+    const h = `<span class="lbl">SETS</span><div class="sq anton">${S.won(side)}</div><div class="lights">${lights}</div>`;
+    if ($(id).innerHTML !== h) $(id).innerHTML = h;
   }
-  // Sets terminés
-  $('chips').innerHTML = st.sets.map((s, i) => (s.w ? chip(i + 1, s, 88) : '')).join('');
+  const chips = st.sets.map((s, i) => (s.w ? chip(i + 1, s, 88) : '')).join('');
+  if ($('chips').dataset.h !== chips) { $('chips').innerHTML = chips; $('chips').dataset.h = chips; }
 
-  // Mode attente
   const w = $('waiting');
   if (phase === 'WAITING' || phase === 'CHOOSE_SERVER') {
     w.classList.remove('hide');
     const hasCd = st.countdownEndsAt || st.countdownPausedMs >= 0;
+    let h;
     if (phase === 'WAITING' && hasCd) {
       const left = st.countdownPausedMs >= 0 ? st.countdownPausedMs : Math.max(0, t(st.countdownEndsAt) - n);
-      w.innerHTML = `<div class="anton gold" style="font-size:96px;letter-spacing:10px">${left > 0 ? 'DÉBUT DANS' : 'LE MATCH VA COMMENCER'}</div>` +
+      h = `<div class="anton gold" style="font-size:96px;letter-spacing:10px">${left > 0 ? 'DÉBUT DANS' : 'LE MATCH VA COMMENCER'}</div>` +
         (left > 0 ? `<div class="anton" style="font-size:320px;line-height:330px">${countdown(left)}</div>` : '');
     } else {
-      w.innerHTML = `<div class="anton gold" style="font-size:110px;letter-spacing:10px">${phase === 'WAITING' ? 'EN ATTENTE DU DÉBUT' : 'LE MATCH VA COMMENCER'}</div>`;
+      h = `<div class="anton gold" style="font-size:110px;letter-spacing:10px">${phase === 'WAITING' ? 'EN ATTENTE DU DÉBUT' : 'LE MATCH VA COMMENCER'}</div>`;
     }
+    if (w.innerHTML !== h) w.innerHTML = h;
   } else w.classList.add('hide');
+}
 
-  // Temps d'arrêt (grossit en entrant, rapetisse en sortant)
+// Temps d'arrêt (grossit en entrant, rapetisse en sortant)
+function drawTimeout(n) {
   const to = $('timeout');
-  if (st.timeoutSide) {
+  if (st.timeoutSide && view === 'board') {
     lastTimeoutName = S.name(st.timeoutSide); lastTimeoutLogo = S.logo(st.timeoutSide); lastTimeoutOnly = S.only(st.timeoutSide);
     $('toClock').textContent = countdown(t(st.timeoutEndsAt) - n);
     to.classList.remove('off');
   } else to.classList.add('off');
-  $('toName').innerHTML = mark(lastTimeoutName, lastTimeoutLogo, lastTimeoutOnly, 110, 76);
+  const m = mark(lastTimeoutName, lastTimeoutLogo, lastTimeoutOnly, 110, 76);
+  if ($('toName').innerHTML !== m) $('toName').innerHTML = m;
+}
 
-  // Fin du set (10 s) et fin du match
-  const so = $('setOver'), mo = $('matchOver');
-  const setEnding = st.lastSetEndAt && n - t(st.lastSetEndAt) < SET_END_SHOW_MS && phase !== 'MATCH_OVER';
-  if (phase === 'MATCH_OVER') {
-    so.classList.add('hide'); mo.classList.remove('hide');
-    const L = S.left(), R = S.right();
-    mo.innerHTML = `<div class="anton gold" style="font-size:110px;letter-spacing:16px">FIN DU MATCH</div>
-      <div style="display:flex;align-items:center;gap:70px;margin-top:20px">
-        <div style="width:560px;text-align:center"><div class="mark">${mark(S.name(L), S.logo(L), S.only(L), 110, 72)}</div><div class="anton" style="font-size:300px;line-height:310px">${S.won(L)}</div></div>
-        <div class="anton" style="font-size:200px;color:var(--muted)">–</div>
-        <div style="width:560px;text-align:center"><div class="mark">${mark(S.name(R), S.logo(R), S.only(R), 110, 72)}</div><div class="anton" style="font-size:300px;line-height:310px">${S.won(R)}</div></div>
-      </div>
-      <div class="chips" style="margin-top:30px">${st.sets.map((s, i) => (s.w ? chip(i + 1, s, 96) : '')).join('')}</div>`;
-  } else if (setEnding) {
-    mo.classList.add('hide'); so.classList.remove('hide');
+// ---------- Transitions ----------
+// Les pointages glissent du tableau vers le centre, puis le titre et le reste apparaissent.
+const SCORE_FROM = { L: 420, R: 1500, top: 238 };
+
+function transition(from, to) {
+  const scene = $('scene'), board = $('board');
+  view = to;
+  if (to === 'board') {
+    // Retour au tableau (nouveau set ou match suivant) : la scène s'efface, le tableau apparaît.
+    scene.classList.add('out');
+    setTimeout(() => { if (view === 'board') scene.classList.add('hide'); }, 550);
+    drawBoard(now());
+    board.classList.add('out');
+    requestAnimationFrame(() => requestAnimationFrame(() => board.classList.remove('out')));
+    return;
+  }
+  const [L, R] = from === 'board' ? shownSides : [S.left(), S.right()];
+  const prev = from === 'board' ? shown : st;
+  let html = '', glideL, glideR, endTop, endFs;
+  if (to === 'set') {
     const i = st.setIndex - 1, set = st.sets[i];
-    if (set && set.w) {
-      so.innerHTML = `<div class="anton gold" style="font-size:110px;letter-spacing:14px">FIN DU SET ${i + 1}</div>
-        <div class="mark" style="margin-top:10px">${mark(S.name(set.w), S.logo(set.w), S.only(set.w), 110, 84)}</div>
-        <div class="anton" style="font-size:380px;line-height:400px">${S.score(set, S.left())} – ${S.score(set, S.right())}</div>`;
+    glideL = S.score(set, L); glideR = S.score(set, R);
+    endTop = 380; endFs = 380;
+    html = `<div class="later d1 anton gold" style="position:absolute;left:0;right:0;top:110px;text-align:center;font-size:110px;letter-spacing:14px">FIN DU SET ${i + 1}</div>
+      <div class="later d2 mark" style="position:absolute;left:0;right:0;top:250px">${mark(S.name(set.w), S.logo(set.w), S.only(set.w), 110, 84)}</div>
+      <div class="later d1 anton" style="position:absolute;left:910px;width:100px;top:${endTop + 40}px;text-align:center;font-size:300px;line-height:300px;color:var(--muted)">–</div>`;
+  } else {
+    const cur = (prev && prev.sets) ? prev.sets[Math.min(prev.setIndex, prev.sets.length - 1)] : S.cur();
+    glideL = cur ? (L === 'A' ? cur.a : cur.b) : 0; glideR = cur ? (R === 'A' ? cur.a : cur.b) : 0;
+    endTop = 400; endFs = 300;
+    html = `<div class="later d1 anton gold" style="position:absolute;left:0;right:0;top:100px;text-align:center;font-size:110px;letter-spacing:16px">FIN DU MATCH</div>
+      <div class="later d2 mark" style="position:absolute;left:290px;width:700px;top:260px">${mark(S.name(L), S.logo(L), S.only(L), 110, 72)}</div>
+      <div class="later d2 mark" style="position:absolute;left:930px;width:700px;top:260px">${mark(S.name(R), S.logo(R), S.only(R), 110, 72)}</div>
+      <div class="later d1 anton" style="position:absolute;left:910px;width:100px;top:${endTop + 20}px;text-align:center;font-size:200px;color:var(--muted)">–</div>
+      <div class="later d3 anton glide-sets" style="position:absolute;left:290px;width:700px;top:${endTop}px;text-align:center;font-size:${endFs}px;line-height:${endFs}px">${S.won(L)}</div>
+      <div class="later d3 anton glide-sets" style="position:absolute;left:930px;width:700px;top:${endTop}px;text-align:center;font-size:${endFs}px;line-height:${endFs}px">${S.won(R)}</div>
+      <div class="later d3 chips" style="position:absolute;top:820px">${st.sets.map((s, i) => (s.w ? chip(i + 1, s, 96, L, R) : '')).join('')}</div>`;
+  }
+  const fromBoard = from === 'board';
+  html += `<div id="gL" class="glide">${glideL}</div><div id="gR" class="glide">${glideR}</div>`;
+  scene.innerHTML = html;
+  scene.classList.remove('go');
+  scene.classList.remove('hide');
+  const gL = $('gL'), gR = $('gR');
+  // Départ : là où étaient les pointages sur le tableau.
+  for (const [g, x] of [[gL, fromBoard ? SCORE_FROM.L : 640], [gR, fromBoard ? SCORE_FROM.R : 1280]]) {
+    g.style.left = (x - 350) + 'px';
+    g.style.top = (fromBoard ? SCORE_FROM.top : endTop) + 'px';
+    g.style.fontSize = (fromBoard ? 560 : endFs) + 'px';
+    g.style.lineHeight = (fromBoard ? 560 : endFs) + 'px';
+    g.style.transform = fromBoard ? 'scaleY(1.2)' : 'none';
+  }
+  scene.classList.remove('out');
+  if (fromBoard) board.classList.add('out');
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    scene.classList.add('go');
+    const lx = to === 'set' ? 640 : 640, rx = to === 'set' ? 1280 : 1280;
+    for (const [g, x] of [[gL, lx], [gR, rx]]) {
+      g.style.left = (x - 350) + 'px';
+      g.style.top = endTop + 'px';
+      g.style.fontSize = endFs + 'px';
+      g.style.lineHeight = endFs + 'px';
+      g.style.transform = 'none';
     }
-  } else { so.classList.add('hide'); mo.classList.add('hide'); }
+    // Fin du match : les points s'effacent, les sets gagnés prennent leur place.
+    if (to === 'match') setTimeout(() => { gL.style.opacity = 0; gR.style.opacity = 0; }, 1300);
+  }));
 }
 setInterval(render, 250);
 
@@ -247,12 +319,14 @@ function handle(m) {
   }
 }
 
-const context = cast.framework.CastReceiverContext.getInstance();
-context.addCustomMessageListener(NS, e => handle(e.data));
-const options = new cast.framework.CastReceiverOptions();
-options.disableIdleTimeout = true;           // le tableau reste affiché tout le tournoi
-options.customNamespaces = { [NS]: cast.framework.system.MessageType.JSON };
-context.start(options);
+if (window.cast && cast.framework) {
+  const context = cast.framework.CastReceiverContext.getInstance();
+  context.addCustomMessageListener(NS, e => handle(e.data));
+  const options = new cast.framework.CastReceiverOptions();
+  options.disableIdleTimeout = true;           // le tableau reste affiché tout le tournoi
+  options.customNamespaces = { [NS]: cast.framework.system.MessageType.JSON };
+  context.start(options);
+}
 </script>
 </body>
 </html>
