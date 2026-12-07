@@ -19,7 +19,10 @@ import ca.tableauvolley.ui.SimpleSetupScreen
 import ca.tableauvolley.ui.TournamentsScreen
 import ca.tableauvolley.ui.TvPreviewScreen
 import ca.tableauvolley.ui.WizardScreen
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,6 +65,16 @@ fun App(model: AppModel) {
     // Envoie le tableau à la télé à chaque changement.
     LaunchedEffect(model) {
         snapshotFlow { model.match to model.tvDark }.collect { (m, dark) -> model.cast?.push(m, dark) }
+    }
+    // Synchronisation : toutes les 20 s, et peu après chaque changement local.
+    LaunchedEffect(model) {
+        val trigger = Channel<Unit>(Channel.CONFLATED)
+        launch { snapshotFlow { model.db.localChanges }.collect { trigger.trySend(Unit) } }
+        while (true) {
+            model.sync.once()
+            withTimeoutOrNull(20_000L) { trigger.receive() }
+            delay(1500)
+        }
     }
     // Horloge commune : termine les temps d'arrêt à 0:00.
     LaunchedEffect(model) {

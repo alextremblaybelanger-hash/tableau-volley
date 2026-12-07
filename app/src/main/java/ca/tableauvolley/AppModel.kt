@@ -38,6 +38,13 @@ class AppModel(context: Context) {
 
     val db = Db(context)
 
+    /** Synchronisation automatique avec Supabase. */
+    val sync = ca.tableauvolley.data.Sync(
+        db,
+        { prefs.getString("lastPull", "") ?: "" },
+        { prefs.edit().putString("lastPull", it).apply() },
+    )
+
     /** Identifiant de cette tablette (pour savoir qui a lancé un match). */
     val deviceId: String = prefs.getString("deviceId", null) ?: UUID.randomUUID().toString().also {
         prefs.edit().putString("deviceId", it).apply()
