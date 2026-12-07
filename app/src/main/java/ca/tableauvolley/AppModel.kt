@@ -45,6 +45,9 @@ class AppModel(context: Context) {
 
     private var controller: MatchController? = null
 
+    /** Diffusion vers la télé (créée par l'activité). */
+    var cast: ca.tableauvolley.cast.CastManager? = null
+
     var screen by mutableStateOf(Screen.HOME)
     var match by mutableStateOf<MatchState?>(null)
         private set

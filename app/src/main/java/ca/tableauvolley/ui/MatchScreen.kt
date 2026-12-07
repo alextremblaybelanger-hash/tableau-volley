@@ -43,6 +43,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ca.tableauvolley.AppModel
 import ca.tableauvolley.Screen
+import ca.tableauvolley.cast.CastMode
+import ca.tableauvolley.cast.CastStatus
 import ca.tableauvolley.model.LogKind
 import ca.tableauvolley.model.MatchRules
 import ca.tableauvolley.model.MatchState
@@ -91,7 +93,7 @@ fun MatchScreen(model: AppModel) {
                         )
                     }
                     Spacer(Modifier.width(14.dp))
-                    CastPill { ask = Ask.CAST }
+                    CastPill(model) { ask = Ask.CAST }
                 }
             },
         )
@@ -477,14 +479,6 @@ private fun Panel(modifier: Modifier, content: @Composable androidx.compose.foun
     )
 }
 
-/** Forme de parallélogramme (style bulletin de sport). */
-fun parallelogram(slant: Float) = GenericShape { size, _ ->
-    moveTo(slant, 0f)
-    lineTo(size.width, 0f)
-    lineTo(size.width - slant, size.height)
-    lineTo(0f, size.height)
-    close()
-}
 
 /** Set terminé : numéro jaune + gagnant + pointage. */
 @Composable
@@ -593,31 +587,79 @@ private fun EndSetDialog(s: MatchState, onCancel: () -> Unit, onConfirm: (swap: 
 }
 
 @Composable
-private fun CastPill(onClick: () -> Unit) {
+private fun CastPill(model: AppModel, onClick: () -> Unit) {
+    val status = model.cast?.status ?: CastStatus.OFF
+    val (text, fg, bg) = when (status) {
+        CastStatus.LIVE -> Triple("●  LIVE", C.white, C.green)
+        CastStatus.LOST -> Triple("●  DÉCONNECTÉ", C.white, C.timeout)
+        CastStatus.OFF -> Triple("▭  DIFFUSER", C.muted2, C.soft)
+    }
     Row(
         Modifier
             .clip(RoundedCornerShape(20.dp))
-            .background(C.soft)
+            .background(bg)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("▭  DIFFUSER", fontSize = 14.tsp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.tsp, color = C.muted2)
+        Text(text, fontSize = 14.tsp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.tsp, color = fg)
     }
 }
 
 @Composable
 private fun CastDialog(model: AppModel, onClose: () -> Unit) {
-    AppDialog(onDismiss = onClose, width = 460.dp) {
+    val cast = model.cast
+    androidx.compose.runtime.LaunchedEffect(Unit) { cast?.startDiscovery() }
+    AppDialog(onDismiss = onClose, width = 520.dp) {
         Label("Diffuser le tableau")
         Spacer(Modifier.height(12.dp))
         CastOption("Aperçu sur la tablette", "Voir le tableau télé en plein écran", enabled = true) {
             onClose()
             model.screen = Screen.TV_PREVIEW
         }
-        CastOption("Câble HDMI", "Bientôt", enabled = false) {}
-        CastOption("Fire TV / Chromecast", "Bientôt", enabled = false) {}
-        Spacer(Modifier.height(6.dp))
+        if (cast != null) {
+            val hdmiOn = cast.mode == CastMode.HDMI
+            CastOption(
+                if (hdmiOn) "Câble HDMI · ${if (cast.status == CastStatus.LIVE) "LIVE" else "déconnecté"}" else "Câble HDMI",
+                if (cast.hdmiAvailable) "Télé branchée par câble à la tablette"
+                else "Aucun câble détecté. Certaines tablettes (comme la Tab A9+) ne sortent pas la vidéo.",
+                enabled = cast.hdmiAvailable || hdmiOn,
+                selected = hdmiOn,
+            ) {
+                cast.startHdmi()
+                onClose()
+            }
+            Spacer(Modifier.height(4.dp))
+            Label("Télés sans fil (Fire TV, Google TV)")
+            Spacer(Modifier.height(8.dp))
+            if (cast.tvs.isEmpty()) {
+                Text(
+                    if (cast.searching) "Recherche des télés sur le Wi‑Fi…" else "Aucune télé trouvée.",
+                    fontSize = 14.tsp, fontWeight = FontWeight.SemiBold, color = C.muted2,
+                )
+                Text(
+                    "L'app « Tableau Télé » doit être ouverte sur la télé, et la télé sur le même Wi‑Fi que la tablette.",
+                    fontSize = 13.tsp, color = C.muted,
+                )
+                Spacer(Modifier.height(10.dp))
+            }
+            cast.tvs.forEach { name ->
+                val on = cast.mode == CastMode.TV && cast.tvName == name
+                CastOption(
+                    "📺  $name",
+                    if (on) (if (cast.status == CastStatus.LIVE) "Connectée · LIVE" else "Connexion…") else "Toucher pour diffuser",
+                    enabled = true,
+                    selected = on,
+                ) {
+                    cast.connectTv(name)
+                    onClose()
+                }
+            }
+            if (cast.mode != CastMode.NONE) {
+                Btn("Déconnecter la télé", { cast.disconnect() }, Modifier.fillMaxWidth().height(48.dp), fg = C.timeout, border = Color(0xFFF5C2C8), fontSize = 15)
+                Spacer(Modifier.height(10.dp))
+            }
+        }
         Label("Affichage télé")
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -631,15 +673,15 @@ private fun CastDialog(model: AppModel, onClose: () -> Unit) {
 }
 
 @Composable
-private fun CastOption(title: String, subtitle: String, enabled: Boolean, onClick: () -> Unit) {
+private fun CastOption(title: String, subtitle: String, enabled: Boolean, selected: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Column(
         Modifier
             .fillMaxWidth()
             .padding(bottom = 10.dp)
             .clip(shape)
-            .border(BorderStroke(2.dp, if (enabled) C.green else C.line), shape)
-            .background(if (enabled) Color(0xFFF4FBF6) else C.white)
+            .border(BorderStroke(if (selected) 3.dp else 2.dp, if (selected) C.green else C.line), shape)
+            .background(if (selected) Color(0xFFF4FBF6) else C.white)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(14.dp),
     ) {

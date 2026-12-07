@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "TableauVolley"
-include(":app")
+include(":app", ":shared", ":tv")

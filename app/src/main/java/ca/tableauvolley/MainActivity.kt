@@ -8,6 +8,8 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import ca.tableauvolley.cast.CastManager
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -27,7 +29,18 @@ class MainActivity : ComponentActivity() {
         hideSystemBars()
 
         val model = AppModel(applicationContext)
+        cast = CastManager(this, model).also {
+            model.cast = it
+            it.start()
+        }
         setContent { App(model) }
+    }
+
+    private var cast: CastManager? = null
+
+    override fun onDestroy() {
+        cast?.stop()
+        super.onDestroy()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -46,6 +59,10 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun App(model: AppModel) {
+    // Envoie le tableau à la télé à chaque changement.
+    LaunchedEffect(model) {
+        snapshotFlow { model.match to model.tvDark }.collect { (m, dark) -> model.cast?.push(m, dark) }
+    }
     // Horloge commune : termine les temps d'arrêt à 0:00.
     LaunchedEffect(model) {
         while (true) {

@@ -38,13 +38,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import ca.tableauvolley.AppModel
-import ca.tableauvolley.Screen
 import ca.tableauvolley.model.MatchState
 import ca.tableauvolley.model.Phase
 import ca.tableauvolley.model.SetState
 import ca.tableauvolley.model.Side
-import ca.tableauvolley.rememberNow
 
 /** Couleurs du tableau télé, sombre ou clair. */
 private class TvColors(dark: Boolean) {
@@ -322,35 +319,5 @@ private fun MatchOver(s: MatchState, c: TvColors) {
                 TvSetChip(i + 1, set, s, c, height = 96, scoreSize = 52)
             }
         }
-    }
-}
-
-/** Aperçu télé en plein écran sur la tablette. */
-@Composable
-fun TvPreviewScreen(model: AppModel) {
-    val s = model.match
-    val now = rememberNow()
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        if (s != null) TvBoard(s, model.tvDark, now)
-        Row(
-            Modifier.align(Alignment.TopStart).padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            PreviewButton("‹ Retour au match") { model.screen = Screen.MATCH }
-            PreviewButton(if (model.tvDark) "Mode clair" else "Mode sombre") { model.chooseTvDark(!model.tvDark) }
-        }
-    }
-}
-
-@Composable
-private fun PreviewButton(text: String, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color(0x99141A26))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-    ) {
-        Text(text, color = Color.White, fontSize = 16.tsp, fontWeight = FontWeight.ExtraBold)
     }
 }

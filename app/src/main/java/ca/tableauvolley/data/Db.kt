@@ -1,14 +1,10 @@
 package ca.tableauvolley.data
 
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import ca.tableauvolley.model.Json
 import ca.tableauvolley.model.Json.localDeleted
 import ca.tableauvolley.model.Json.localDirty
@@ -202,25 +198,5 @@ class Db(context: Context) {
             }
         } catch (_: Exception) {
         }
-    }
-}
-
-/** Logos chargés en mémoire, une seule fois par fichier. */
-object LogoCache {
-    private val cache = HashMap<String, ImageBitmap?>()
-
-    fun get(path: String?): ImageBitmap? {
-        if (path == null) return null
-        return cache.getOrPut(path) {
-            try {
-                BitmapFactory.decodeFile(path)?.asImageBitmap()
-            } catch (_: Exception) {
-                null
-            }
-        }
-    }
-
-    fun put(path: String, bmp: Bitmap) {
-        cache[path] = bmp.asImageBitmap()
     }
 }

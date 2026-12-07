@@ -23,16 +23,20 @@ jobs:
         with:
           gradle-version: "8.14.3"
 
-      - name: Compiler l'APK
-        run: gradle :app:assembleRelease --no-daemon --stacktrace
+      - name: Compiler les deux apps (tablette et télé)
+        run: gradle :app:assembleRelease :tv:assembleRelease --no-daemon --stacktrace
 
-      - name: Renommer l'APK
-        run: cp app/build/outputs/apk/release/app-release.apk tableau-volley.apk
+      - name: Renommer les APK
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk tableau-volley.apk
+          cp tv/build/outputs/apk/release/tv-release.apk tableau-tele.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: tableau-volley
-          path: tableau-volley.apk
+          path: |
+            tableau-volley.apk
+            tableau-tele.apk
 
       # Chaque version devient la « dernière » : le lien de téléchargement ne change jamais.
       - name: Publier la version
@@ -41,4 +45,6 @@ jobs:
           tag_name: v0.1.${{ github.run_number }}
           name: Version 0.1.${{ github.run_number }}
           make_latest: true
-          files: tableau-volley.apk
+          files: |
+            tableau-volley.apk
+            tableau-tele.apk

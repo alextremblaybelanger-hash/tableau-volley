@@ -261,3 +261,12 @@ fun TeamMark(
         }
     }
 }
+
+/** Forme de parallélogramme (style bulletin de sport). */
+fun parallelogram(slant: Float) = androidx.compose.foundation.shape.GenericShape { size, _ ->
+    moveTo(slant, 0f)
+    lineTo(size.width, 0f)
+    lineTo(size.width - slant, size.height)
+    lineTo(0f, size.height)
+    close()
+}

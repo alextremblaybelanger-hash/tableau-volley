@@ -8,7 +8,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import ca.tableauvolley.R
+import ca.tableauvolley.shared.R
 import ca.tableauvolley.model.Side
 
 /** Couleurs reprises des maquettes validées. */
