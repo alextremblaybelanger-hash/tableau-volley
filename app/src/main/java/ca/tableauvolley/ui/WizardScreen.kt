@@ -432,12 +432,12 @@ private fun DatesPicker(t: Tournament, onChange: (LocalDate, LocalDate) -> Unit)
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Column {
-            Text("DÉBUT", fontSize = 11.tsp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.tsp, color = C.muted)
+            Text("DÉBUT", fontSize = 11.tsp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5f.tsp, color = C.muted)
             Text(sumLabel(start), fontSize = 18.tsp, fontWeight = FontWeight.ExtraBold, color = C.ink)
         }
         Text("→", fontSize = 18.tsp, fontWeight = FontWeight.ExtraBold, color = Faint)
         Column {
-            Text("FIN", fontSize = 11.tsp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.tsp, color = if (waitingEnd) C.blue else C.muted)
+            Text("FIN", fontSize = 11.tsp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5f.tsp, color = if (waitingEnd) C.blue else C.muted)
             Text(sumLabel(end), fontSize = 18.tsp, fontWeight = FontWeight.ExtraBold, color = C.ink)
         }
     }

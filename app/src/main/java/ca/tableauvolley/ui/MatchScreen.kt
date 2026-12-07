@@ -355,7 +355,7 @@ private fun TimeoutButton(model: AppModel, s: MatchState, side: Side, now: Long,
                     Spacer(Modifier.width(10.dp))
                     Text(formatCountdown(s.timeoutRemainingMs(now)), fontFamily = Anton, fontSize = 40.tsp, lineHeight = 42.tsp, color = C.white)
                 }
-                Text("TEMPS D'ARRÊT EN COURS · toucher pour options", fontSize = 11.tsp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.tsp, color = C.white.copy(alpha = 0.9f))
+                Text("TEMPS D'ARRÊT EN COURS · toucher pour options", fontSize = 11.tsp, fontWeight = FontWeight.Bold, letterSpacing = 0.5f.tsp, color = C.white.copy(alpha = 0.9f))
             }
             left <= 0 && s.phase == Phase.PLAYING -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
