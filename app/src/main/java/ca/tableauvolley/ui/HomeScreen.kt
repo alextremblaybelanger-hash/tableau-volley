@@ -36,7 +36,8 @@ import ca.tableauvolley.model.Phase
 
 @Composable
 fun HomeScreen(model: AppModel) {
-    val match = model.match?.takeIf { it.tournamentId == null }
+    // Un match simple revenu « en attente » (tout annulé) ne compte plus : on peut en créer un nouveau.
+    val match = model.match?.takeIf { it.tournamentId == null && it.phase != Phase.WAITING }
     val inProgress = match != null
     var confirmAbandon by remember { mutableStateOf(false) }
 
